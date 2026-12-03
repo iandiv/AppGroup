@@ -65,6 +65,7 @@ namespace AppGroup {
                     _ = Task.Run(() => JsonConfigHelper.CleanupStartAppShortcuts());
                     InitializeSystemTray();
                    await ApplySavedThemeAsync();
+                    NotificationBadgeManager.Start();
                     return;
                 }
 
@@ -76,6 +77,7 @@ namespace AppGroup {
                 _ = Task.Run(() => JsonConfigHelper.CleanupStartAppShortcuts());
                 InitializeSystemTray();
                 await ApplySavedThemeAsync();
+                NotificationBadgeManager.Start();
                 if (cmdArgs.Length > 1) {
                     string command = cmdArgs[1];
 
@@ -437,6 +439,7 @@ namespace AppGroup {
 
         private static void KillAppGroup() {
             try {
+                NotificationBadgeManager.Shutdown(); // put badged pins back to their plain icon
                 GroupTrayManager.Cleanup();
 
                 var startInfo = new ProcessStartInfo {

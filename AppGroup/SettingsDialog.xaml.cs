@@ -43,6 +43,7 @@ namespace AppGroup {
                 WindowSlideAnimationToggle.Toggled += WindowSlideAnimationToggle_Toggled;
                 ContentSlideAnimationToggle.Toggled += ContentSlideAnimationToggle_Toggled;
                 LaunchAllToggle.Toggled += LaunchAllToggle_Toggled;
+                NotificationBadgesToggle.Toggled += NotificationBadgesToggle_Toggled;
                 _isLoading = false;
             }
             catch (Exception ex) {
@@ -104,6 +105,7 @@ namespace AppGroup {
                 UpdateCheckToggle.IsOn = _settings.CheckForUpdatesOnStartup;
                 WindowSlideAnimationToggle.IsOn = _settings.EnableWindowSlideAnimation;
                 LaunchAllToggle.IsOn = _settings.EnableLaunchAll;
+                NotificationBadgesToggle.IsOn = _settings.ShowNotificationBadges;
                 ContentSlideAnimationToggle.IsOn = _settings.EnableContentSlideAnimation;
                 // Verify startup setting matches registry
                 bool isInRegistry = SettingsHelper.IsInStartupRegistry();
@@ -122,6 +124,19 @@ namespace AppGroup {
                 StartupToggle.IsOn = true;
                 GrayscaleIconToggle.IsOn = false;
                 UpdateCheckToggle.IsOn = true;
+            }
+        }
+        private async void NotificationBadgesToggle_Toggled(object sender, RoutedEventArgs e) {
+            if (_isLoading) return;
+            try {
+                await SaveSettingsAsync();
+                NotificationBadgeManager.Poke();
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"Error saving notification badge setting: {ex.Message}");
+                _isLoading = true;
+                NotificationBadgesToggle.IsOn = !NotificationBadgesToggle.IsOn;
+                _isLoading = false;
             }
         }
         private async void LaunchAllToggle_Toggled(object sender, RoutedEventArgs e) {
@@ -278,6 +293,7 @@ namespace AppGroup {
                 _settings.EnableWindowSlideAnimation = WindowSlideAnimationToggle.IsOn;
                 _settings.EnableContentSlideAnimation = ContentSlideAnimationToggle.IsOn;
                 _settings.EnableLaunchAll = LaunchAllToggle.IsOn;
+                _settings.ShowNotificationBadges = NotificationBadgesToggle.IsOn;
                 _settings.AppTheme = (ThemeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "System";
                 _settings.PopupTheme = (PopupThemeComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "WindowsMode";
                 // Save to file

@@ -69,6 +69,18 @@ namespace AppGroup {
             }
         }
         public event PropertyChangedEventHandler PropertyChanged;
+
+        // Red dot when this app (or nested group) has notifications
+        private Visibility _badgeVisibility = Visibility.Collapsed;
+        public Visibility BadgeVisibility {
+            get => _badgeVisibility;
+            set {
+                if (_badgeVisibility != value) {
+                    _badgeVisibility = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BadgeVisibility)));
+                }
+            }
+        }
         public bool IsSubgroup { get; set; }
         public string SubgroupName { get; set; }
       
@@ -192,6 +204,9 @@ namespace AppGroup {
 
             this.AppWindow.IsShownInSwitchers = false;
             this.Activated += Window_Activated;
+
+            NotificationBadgeManager.Changed += OnNotificationBadgesChanged;
+            this.Closed += (s, e) => NotificationBadgeManager.Changed -= OnNotificationBadgesChanged;
         }
         internal async Task PreloadSubgroupsAsync(CancellationToken token = default) {
             try {
@@ -601,6 +616,27 @@ namespace AppGroup {
             return false;
         }
 
+        // Small red notification dot overlaid on an item's icon.
+        private static string BadgeDotXaml(string margin) =>
+            $@"<Ellipse Width=""9"" Height=""9"" Fill=""#E22334"" Stroke=""#B0000000"" StrokeThickness=""1""
+                     HorizontalAlignment=""Right"" VerticalAlignment=""Top"" Margin=""{margin}""
+                     IsHitTestVisible=""False"" Visibility=""{{Binding BadgeVisibility}}"" />";
+
+        private void OnNotificationBadgesChanged() {
+            DispatcherQueue?.TryEnqueue(RefreshItemBadges);
+        }
+
+        private void RefreshItemBadges() {
+            try {
+                foreach (var item in PopupItems)
+                    item.BadgeVisibility = NotificationBadgeManager.GetCountForItem(item.Path) > 0
+                        ? Visibility.Visible : Visibility.Collapsed;
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"RefreshItemBadges error: {ex.Message}");
+            }
+        }
+
         private void InitializeTemplates() {
             _itemTemplate = (DataTemplate)XamlReader.Load(
                 $@"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
@@ -611,6 +647,7 @@ namespace AppGroup {
           ToolTipService.ToolTip=""{{Binding ToolTip}}"">
         <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
                Stretch=""Uniform"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Margin=""8"" />
+        {BadgeDotXaml("0,5,5,0")}
     </Grid>
 </DataTemplate>");
 
@@ -633,8 +670,11 @@ namespace AppGroup {
           Width=""{BUTTON_SIZE_WITH_LABEL}"" Height=""{BUTTON_SIZE_WITH_LABEL}""
  Background=""Transparent""
           ToolTipService.ToolTip=""{{Binding ToolTip}}"">
-        <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
-               Stretch=""Uniform"" HorizontalAlignment=""Center"" Margin=""4,6,4,2"" />
+        <Grid HorizontalAlignment=""Center"" Margin=""4,6,4,2"">
+            <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
+                   Stretch=""Uniform"" HorizontalAlignment=""Center"" />
+            {BadgeDotXaml("0,-3,-3,0")}
+        </Grid>
         <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fontSize}""
                    TextTrimming=""CharacterEllipsis"" TextAlignment=""Center""
                    HorizontalAlignment=""Center"" MaxWidth=""{BUTTON_SIZE_WITH_LABEL - 4}"" Opacity=""0.9"" />
@@ -658,8 +698,11 @@ namespace AppGroup {
  Background=""Transparent""
           ToolTipService.ToolTip=""{{Binding ToolTip}}"">
         <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"" HorizontalAlignment=""Left"">
-            <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
-                   Stretch=""Uniform"" VerticalAlignment=""Center"" Margin=""8,0,8,0"" />
+            <Grid VerticalAlignment=""Center"" Margin=""8,0,8,0"">
+                <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
+                       Stretch=""Uniform"" VerticalAlignment=""Center"" />
+                {BadgeDotXaml("0,-3,-3,0")}
+            </Grid>
             <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fontSize}""
                        TextTrimming=""CharacterEllipsis"" VerticalAlignment=""Center""
                        MaxWidth=""{BUTTON_WIDTH_HORIZONTAL_LABEL - ICON_SIZE - 12}"" Opacity=""0.9"" />
@@ -1543,6 +1586,8 @@ namespace AppGroup {
             foreach (var item in items) {
                 if (loadToken.IsCancellationRequested) break;
                 item.Icon = placeholder;
+                item.BadgeVisibility = NotificationBadgeManager.GetCountForItem(item.Path) > 0
+                    ? Visibility.Visible : Visibility.Collapsed;
                 PopupItems.Add(item);
             }
 
@@ -2229,6 +2274,7 @@ _ = Task.WhenAll(iconTasks);
 
         private void TryLaunchApp(string path, string args) {
             try {
+                NotificationBadgeManager.MarkItemSeen(path);
 
                 string? workingDirectory = Path.GetDirectoryName(path);
 

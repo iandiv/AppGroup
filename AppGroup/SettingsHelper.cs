@@ -22,6 +22,8 @@ namespace AppGroup {
             public string PopupTheme { get; set; } = "WindowsMode";
             public bool PopupAccentBackground { get; set; } = true;
             public bool EnableLaunchAll { get; set; } = false;
+            // Badge pinned groups when an app inside has notifications
+            public bool ShowNotificationBadges { get; set; } = true;
         }
 
 

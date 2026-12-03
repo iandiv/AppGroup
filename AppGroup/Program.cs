@@ -18,6 +18,46 @@ namespace AppGroup {
         static void Main(string[] args) {
             NativeMethods.GetCursorPos(out InitialClickPos);
 
+            // AppGroup.exe --badge-overlay-test [seconds] shows sample badges on the
+            // first three pinned groups (3, 1, 9+) so placement can be checked; changes nothing.
+            if (args != null && args.Length > 0 && args[0].Equals("--badge-overlay-test", StringComparison.OrdinalIgnoreCase)) {
+                int seconds = args.Length > 1 && int.TryParse(args[1], out int sec) ? sec : 20;
+                var names = new System.Collections.Generic.List<string>();
+                string pinned = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+                var sh = new IWshRuntimeLibrary.WshShell();
+                foreach (var f in Directory.GetFiles(pinned, "*.lnk")) {
+                    try {
+                        var s = (IWshRuntimeLibrary.IWshShortcut)sh.CreateShortcut(f);
+                        if (s.TargetPath.EndsWith("AppGroup.exe", StringComparison.OrdinalIgnoreCase)) names.Add(Path.GetFileNameWithoutExtension(f));
+                    }
+                    catch { }
+                }
+                var counts = new System.Collections.Generic.Dictionary<string, int>();
+                int[] samples = { 3, 1, 12 };
+                for (int i = 0; i < names.Count && i < samples.Length; i++) counts[names[i]] = samples[i];
+                var overlay = new TaskbarBadgeOverlay();
+                overlay.Start();
+                overlay.Update(counts);
+                Thread.Sleep(seconds * 1000);
+                overlay.Stop();
+                return;
+            }
+
+            // AppGroup.exe --badge-diag writes what the notification badge engine sees.
+            if (args != null && Array.Exists(args, a => a.Equals("--badge-diag", StringComparison.OrdinalIgnoreCase))) {
+                try {
+                    string report = NotificationBadgeManager.RunDiagnostics();
+                    string outDir = Path.Combine(AppPaths.BaseDataPath, "Badges");
+                    Directory.CreateDirectory(outDir);
+                    File.WriteAllText(Path.Combine(outDir, "diag.txt"), report);
+                }
+                catch (Exception ex) {
+                    try { File.WriteAllText(Path.Combine(AppPaths.BaseDataPath, "Badges", "diag.txt"), ex.ToString()); } catch { }
+                }
+                return;
+            }
+
 
             // Register the same message as your receiver
             int msgId = NativeMethods.WM_UPDATE_GROUP;

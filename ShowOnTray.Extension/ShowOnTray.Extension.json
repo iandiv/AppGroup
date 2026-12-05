@@ -1,0 +1,64 @@
+{
+  "id": "ShowOnTray",
+  "name": "Show on Tray",
+  "description": "Open and show a group's icon in the system tray",
+  "version": "1.0.0",
+  "author": "IanDiv",
+  "repo": "iandiv/agx-update-test",
+  "website": "https://github.com/iandiv",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "changes": [
+        "New Tray tab in the group editor's Customize with a Show on Tray toggle",
+        "Shows the group's icon in the system tray, with the group name as the tooltip",
+        "Uses the group's .ico when its icon is a png or jpg, and falls back to the generic app icon",
+        "Left click on the tray icon opens the group at the cursor",
+        "Right click menu: Edit this Group and Launch All",
+        "Icons update when a group is saved, renamed or its icon changes, and are removed when the toggle is turned off",
+        "Tray icons come back automatically after Explorer restarts",
+        "Removes all tray icons when the extension is disabled, uninstalled or AppGroup exits"
+      ]
+    }
+  ],
+  "iconGlyph": "\ue70e",
+  "contract": 1,
+  "activation": "startup",
+  "handles": [],
+  "settings": [],
+  "tabs": [
+    {
+      "key": "tray",
+      "title": "Tray",
+      "showWhen": "always",
+      "order": 3
+    }
+  ],
+  "groupFields": [
+    {
+      "key": "showOnTray",
+      "type": "toggle",
+      "label": "Show on Tray",
+      "description": "Show group icon in system tray",
+      "default": false,
+      "legacyKey": "showOnTray",
+      "render": false
+    }
+  ],
+  "elements": [
+    {
+      "key": "showOnTrayToggle",
+      "xaml": "ShowOnTray.Extension.Toggle.xaml",
+      "requires": "group",
+      "placements": [
+        {
+          "slot": "editor.tab.tray",
+          "position": "end",
+          "orientation": "vertical",
+          "align": "stretch"
+        }
+      ]
+    }
+  ]
+}

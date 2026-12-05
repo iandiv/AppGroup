@@ -1,0 +1,34 @@
+<Window
+    xmlns:winuiex="using:WinUIEx"
+    x:Class="NestedGroups.NestedGroupWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Nested Group">
+    <Window.SystemBackdrop>
+        <winuiex:TransparentTintBackdrop />
+    </Window.SystemBackdrop>
+    <Grid x:Name="MainGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <ScrollViewer Grid.Row="1" x:Name="ScrollView" VerticalScrollMode="Auto" CornerRadius="0" Margin="30"
+                      VerticalContentAlignment="Center" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
+                      HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="GridPanel" Width="Auto" Height="Auto" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+        </ScrollViewer>
+        <StackPanel Grid.Row="0">
+            <Grid x:Name="Header" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="HeaderText" VerticalAlignment="Center" FontSize="12"/>
+                <Button x:Name="HeaderEditButton" Grid.Column="1" Padding="7" VerticalAlignment="Center"
+                        Click="EditGroup_Click" BorderThickness="0" Background="Transparent">
+                    <FontIcon Glyph="&#xe70f;" FontSize="13"/>
+                </Button>
+            </Grid>
+        </StackPanel>
+    </Grid>
+</Window>

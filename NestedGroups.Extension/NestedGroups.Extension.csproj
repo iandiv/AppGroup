@@ -1,0 +1,56 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+		<RootNamespace>NestedGroups</RootNamespace>
+		<UseWinUI>true</UseWinUI>
+		<WinUISDKReferences>false</WinUISDKReferences>
+		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+		<AssemblyName>NestedGroups.Extension</AssemblyName>
+		
+		<PlatformTarget>x64</PlatformTarget>
+	</PropertyGroup>
+	<ItemGroup>
+		<None Include="NestedGroups.Extension.json" CopyToOutputDirectory="PreserveNewest" />
+		<Page Remove="NestedGroups.Extension.SubGroups.xaml" />
+		<None Include="NestedGroups.Extension.SubGroups.xaml" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+	<ItemGroup>
+		<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250228001" />
+		<PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7175" />
+		<PackageReference Include="System.Drawing.Common" Version="9.0.3" />
+		<PackageReference Include="WinUIEx" Version="2.5.1" />
+	</ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\AppGroup.Extensibility\AppGroup.Extensibility.csproj">
+			<Private>false</Private>
+			<ExcludeAssets>runtime</ExcludeAssets>
+		</ProjectReference>
+	</ItemGroup>
+	<Target Name="RemoveWebView2" AfterTargets="Build">
+		<ItemGroup>
+			<WebView2Junk Include="$(OutDir)Microsoft.Web.WebView2.*" />
+			<WebView2Junk Include="$(OutDir)WebView2Loader.dll" />
+			<WebView2Junk Include="$(OutDir)runtimes\**\WebView2Loader.dll" />
+		</ItemGroup>
+		<Delete Files="@(WebView2Junk)" ContinueOnError="true" />
+	</Target>
+	<Target Name="PackAgx" AfterTargets="Build">
+		<PropertyGroup>
+			<AgxName>NestedGroups</AgxName>
+			<AgxStage>$(IntermediateOutputPath)agx\</AgxStage>
+			<AgxFile>$(OutDir)$(AgxName).agx</AgxFile>
+		</PropertyGroup>
+		<RemoveDir Directories="$(AgxStage)" />
+		<ItemGroup>
+			<AgxFiles Include="$(OutDir)$(AssemblyName).dll;$(OutDir)$(AssemblyName).json;$(OutDir)$(AssemblyName).*.xaml" />
+			<AgxFolder Include="$(OutDir)$(AssemblyName)\**\*" />
+		</ItemGroup>
+		<Copy SourceFiles="@(AgxFiles)" DestinationFolder="$(AgxStage)" />
+		<Copy SourceFiles="@(AgxFolder)"
+			  DestinationFiles="@(AgxFolder->'$(AgxStage)$(AssemblyName)\%(RecursiveDir)%(Filename)%(Extension)')" />
+		<Delete Files="$(AgxFile)" />
+		<ZipDirectory SourceDirectory="$(AgxStage)" DestinationFile="$(AgxFile)" />
+		<Message Importance="high" Text="Packed $(AgxFile)" />
+	</Target>
+</Project>

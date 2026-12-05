@@ -95,47 +95,28 @@ namespace AppGroup {
             return Path.Combine(AppPaths.BaseDataPath, USAGE_COUNT_FILENAME);
         }
 
-
         private async Task ShowSupportDialogAsync() {
             try {
                 if (_ownerWindow == null || _ownerWindow.Content == null || _ownerWindow.Content.XamlRoot == null) {
                     Debug.WriteLine("Cannot show dialog: Window or XamlRoot is not available");
                     return;
                 }
-                var settings = SettingsHelper.GetCurrentSettings();
-                var theme = settings.AppTheme switch {
-                    "Light" => ElementTheme.Light,
-                    "Dark" => ElementTheme.Dark,
-                    _ => ElementTheme.Default
+
+                var message = new TextBlock {
+                    Text = "Thanks for using AppGroup!\nIf you find it useful, your support is greatly appreciated.",
+                    TextWrapping = TextWrapping.Wrap
                 };
 
-                ContentDialog supportDialog = new ContentDialog {
-                    Title = "❤️ Support Us ",
-                    Content = new TextBlock {
-                        Text = "Thanks for using AppGroup!\nIf you find it useful, your support is greatly appreciated.",
-                        TextWrapping = TextWrapping.Wrap
-                    },
+                bool support = await CustomDialog.ShowAsync(
+      _ownerWindow.Content.XamlRoot, "❤️ Support Us", message, "Later", "Support Us", card: false);
 
-                    SecondaryButtonText = "Support Us",
-                    PrimaryButtonText = "Later",
-                    DefaultButton = ContentDialogButton.Secondary,
-                    XamlRoot = _ownerWindow.Content.XamlRoot,
-                    RequestedTheme = theme  
-                };
-
-                var result = await supportDialog.ShowAsync();
-
-                if (result == ContentDialogResult.Secondary) {
-                    var uri = new Uri(_donationUrl);
-                    await Windows.System.Launcher.LaunchUriAsync(uri);
-                }
+                if (support)
+                    await Windows.System.Launcher.LaunchUriAsync(new Uri(_donationUrl));
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Error showing support dialog: {ex.Message}");
             }
         }
-
-       
         public void ResetUsageCount() {
             SaveUsageCount(0);
         }

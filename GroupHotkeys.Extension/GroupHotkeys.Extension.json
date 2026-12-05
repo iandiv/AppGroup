@@ -1,0 +1,71 @@
+{
+  "id": "GroupHotkeys",
+  "name": "Group Hotkeys",
+  "description": "Open a group with a global keyboard shortcut",
+  "version": "1.0.0",
+  "author": "IanDiv",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "changes": [
+        "Adds a Hotkey tab to the group editor's Customize: press Record, then your shortcut, to assign a global shortcut to the group",
+        "The shortcut works from anywhere in Windows and opens the group's popup",
+        "Open next to: show the popup next to the group's Taskbar icon (default), its Tray icon, or the Cursor",
+        "Finds the group's button on the main taskbar and on secondary monitors' taskbars with UI Automation, preferring the monitor the cursor is on",
+        "Falls back to the taskbar's centre, then to the cursor, when the icon cannot be found; a hidden tray icon anchors to the tray area",
+        "A shortcut must include Ctrl, Alt or Win so it does not clash with typing; Shift is optional",
+        "Supports letters, digits, F1 to F24, numpad digits, arrows, Home, End, PageUp, PageDown, Insert, Delete, Space, Tab and punctuation keys",
+        "Press Esc to cancel recording, Backspace or Delete to clear, or use the Clear button",
+        "Warns when a shortcut is already used by another group or by another app, so you never get a silent clash",
+        "Shortcuts are registered when you save changes and do not repeat while the keys are held",
+        "Removes every shortcut when the extension is disabled, uninstalled or AppGroup exits"
+      ]
+    }
+  ],
+  "iconGlyph": "\ue765",
+  "contract": 1,
+  "activation": "startup",
+  "handles": [],
+  "settings": [],
+  "tabs": [
+    {
+      "key": "hotkey",
+      "title": "Hotkey",
+      "showWhen": "always"
+    }
+  ],
+  "groupFields": [
+    {
+      "key": "hotkey",
+      "type": "text",
+      "label": "Shortcut",
+      "description": "Global shortcut that opens the group",
+      "default": "",
+      "render": false
+    },
+    {
+      "key": "target",
+      "type": "text",
+      "label": "Open next to",
+      "description": "Taskbar icon, Tray icon or Cursor",
+      "default": "Taskbar icon",
+      "render": false
+    }
+  ],
+  "elements": [
+    {
+      "key": "hotkeyCard",
+      "xaml": "GroupHotkeys.Extension.Hotkey.xaml",
+      "requires": "group",
+      "placements": [
+        {
+          "slot": "editor.tab.hotkey",
+          "position": "end",
+          "orientation": "vertical",
+          "align": "stretch"
+        }
+      ]
+    }
+  ]
+}

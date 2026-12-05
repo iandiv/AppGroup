@@ -3,9 +3,10 @@
 		<OutputType>WinExe</OutputType>
 		<TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
 		<!-- Version is set automatically from git tags via Target below, fallback to 1.0.0 -->
-		<AssemblyVersion>1.0.0.0</AssemblyVersion>
-		<FileVersion>1.0.0.0</FileVersion>
-		<Version>1.0.0</Version>
+		<ReleaseVersion>1.6.0</ReleaseVersion>
+		<AssemblyVersion>1.6.0.0</AssemblyVersion>
+		<FileVersion>1.6.0.0</FileVersion>
+		<Version>1.6.0</Version>
 		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
 		<RootNamespace>AppGroup</RootNamespace>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
@@ -31,7 +32,7 @@
 
 	<ItemGroup>
 		<None Remove="DialogWindow.xaml" />
-		<None Remove="EditGroupWindow.xaml" />
+		<None Remove="ExtensionSettingsPage.xaml" />
 		<None Remove="MainWindow.xaml" />
 		<None Remove="PopupWindow.xaml" />
 		<None Remove="SettingsDialog.xaml" />
@@ -98,8 +99,11 @@
 		<PackageReference Include="Interop.IWshRuntimeLibrary" Version="1.0.1" />
 		<PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7175" />
 		<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250228001">
+			
+
 			<TreatAsUsed>true</TreatAsUsed>
 		</PackageReference>
+		<ProjectReference Include="..\AppGroup.Extensibility\AppGroup.Extensibility.csproj" />
 		<PackageReference Include="System.Drawing.Common" Version="9.0.3">
 			<TreatAsUsed>true</TreatAsUsed>
 		</PackageReference>
@@ -107,11 +111,6 @@
 	</ItemGroup>
 	<ItemGroup>
 		<Page Update="MainWindow.xaml">
-			<Generator>MSBuild:Compile</Generator>
-		</Page>
-	</ItemGroup>
-	<ItemGroup>
-		<Page Update="EditGroupWindow.xaml">
 			<Generator>MSBuild:Compile</Generator>
 		</Page>
 	</ItemGroup>
@@ -159,14 +158,9 @@
 		</EmbeddedResource>
 	</ItemGroup>
 	<ItemGroup>
-		<Page Update="BackupImportDialog.xaml">
-			<Generator>MSBuild:Compile</Generator>
-		</Page>
-	</ItemGroup>
-	<ItemGroup>
-		<Page Update="TbgImportDialog.xaml">
-			<Generator>MSBuild:Compile</Generator>
-		</Page>
+	  <Page Update="ExtensionSettingsPage.xaml">
+	    <Generator>MSBuild:Compile</Generator>
+	  </Page>
 	</ItemGroup>
 	<ItemGroup>
 		<Page Update="DialogWindow.xaml">
@@ -193,4 +187,34 @@
 			<FileVersion>$(CleanVersion).0</FileVersion>
 		</PropertyGroup>
 	</Target>
+	<!-- Build the extensions with the app (build order only; the app does not reference their assemblies) -->
+	<ItemGroup>
+		<ProjectReference Include="..\FolderPopup.Extension\FolderPopup.Extension.csproj"           ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\GroupHotkeys.Extension\GroupHotkeys.Extension.csproj"         ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\HoverOpen.Extension\HoverOpen.Extension.csproj"               ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\NestedGroups.Extension\NestedGroups.Extension.csproj"         ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\RunningIndicator.Extension\RunningIndicator.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\ShowOnTray.Extension\ShowOnTray.Extension.csproj"             ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\TaskbarSeparator.Extension\TaskbarSeparator.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+	</ItemGroup>
+
+	<!-- Copy each extension's dll, json, xaml and png to <output>\Extension\<Name>\ -->
+	<Target Name="CopyExtensions" AfterTargets="Build" Condition="'@(ExtensionDll)' != ''">
+		<ItemGroup>
+			<_Ext Include="@(ExtensionDll)">
+				<ExtName>$([System.String]::Copy('%(Filename)').Replace('.Extension',''))</ExtName>
+				<ExtDir>%(RootDir)%(Directory)</ExtDir>
+			</_Ext>
+		</ItemGroup>
+		<ItemGroup>
+			<_ExtFile Include="%(_Ext.ExtDir)%(_Ext.Filename).*"
+					  Exclude="%(_Ext.ExtDir)%(_Ext.Filename).deps.json;%(_Ext.ExtDir)%(_Ext.Filename).pdb;%(_Ext.ExtDir)%(_Ext.Filename).agx">
+				<Dest>$(OutDir)Extension\%(_Ext.ExtName)\</Dest>
+			</_ExtFile>
+		</ItemGroup>
+		<Copy SourceFiles="@(_ExtFile)"
+			  DestinationFiles="@(_ExtFile->'%(Dest)%(Filename)%(Extension)')"
+			  SkipUnchangedFiles="true" />
+	</Target>
+	
 </Project>

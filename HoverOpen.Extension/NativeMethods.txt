@@ -1,0 +1,12 @@
+CUIAutomation
+IUIAutomation
+CoCreateInstance
+GetCursorPos
+GetWindowRect
+FindWindow
+FindWindowEx
+SysFreeString
+SendInput
+GetAsyncKeyState
+WindowFromPoint
+GetAncestor

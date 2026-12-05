@@ -905,18 +905,18 @@ public const int COINIT_APARTMENTTHREADED = 0x2;
 
         public static void PositionWindowAboveTaskbar(IntPtr hWnd, bool show = true, POINT? cursorOverride = null) { 
             try {
-                if (!GetWindowRect(hWnd, out RECT wr)) return;
+                if (!GetWindowRect(hWnd, out RECT wr)) { Debug.WriteLine("[Pos] GetWindowRect failed"); return; }
+               
                 int windowWidth = wr.right - wr.left;
                 int windowHeight = wr.bottom - wr.top;
 
                 POINT cursor;
                 if (cursorOverride.HasValue)
                     cursor = cursorOverride.Value;
-                else if (!GetCursorPos(out cursor))
-                    return;
+                else if (!GetCursorPos(out cursor)) { Debug.WriteLine("[Pos] GetCursorPos failed"); return; }
                 IntPtr monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
                 var mi = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
-                if (!GetMonitorInfo(monitor, ref mi)) return;
+                if (!GetMonitorInfo(monitor, ref mi)) { Debug.WriteLine("[Pos] GetMonitorInfo failed"); return; }
 
                 float dpiScale = GetDpiScaleForMonitor(monitor);
                 int baseTaskbarH = 52;
@@ -984,7 +984,7 @@ public const int COINIT_APARTMENTTHREADED = 0x2;
                 if (x + windowWidth > mi.rcWork.right) x = mi.rcWork.right - windowWidth;
 
                 Debug.WriteLine($"PositionAboveTaskbar → X={x}, Y={y}");
-
+                Debug.WriteLine($"[PosDbg] cursor={cursor.X},{cursor.Y} work={mi.rcWork.top}-{mi.rcWork.bottom} mon={mi.rcMonitor.bottom} autoHide={autoHide} spacing={spacing} h={windowHeight} y={y}");
                 SetWindowPos(hWnd, IntPtr.Zero, x, y, 0, 0,
                     SWP_NOSIZE | SWP_NOZORDER | (show ? SWP_SHOWWINDOW : 0));
             }
@@ -1055,7 +1055,13 @@ public const int COINIT_APARTMENTTHREADED = 0x2;
             SetWindowPos(hWnd, IntPtr.Zero, 0, screenHeight + 100, 0, 0,
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         }
-
+        public static void MoveWindowToMonitorOf(IntPtr hWnd, POINT pt) {
+            IntPtr monitor = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+            var mi = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
+            if (!GetMonitorInfo(monitor, ref mi)) return;
+            SetWindowPos(hWnd, IntPtr.Zero, mi.rcWork.left, mi.rcWork.top, 0, 0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
         public static void PositionWindowOffScreenBelow(IntPtr hWnd) {
             try {
                 if (!GetCursorPos(out POINT cursor)) {
@@ -1063,7 +1069,7 @@ public const int COINIT_APARTMENTTHREADED = 0x2;
                     cursor.Y = GetSystemMetrics(SM_CYSCREEN) / 2;
                 }
 
-                if (!GetWindowRect(hWnd, out RECT wr)) return;
+                if (!GetWindowRect(hWnd, out RECT wr)) { Debug.WriteLine("[Below] GetWindowRect failed"); return; }
                 int windowWidth = wr.right - wr.left;
                 int windowHeight = wr.bottom - wr.top;
 
@@ -1071,13 +1077,13 @@ public const int COINIT_APARTMENTTHREADED = 0x2;
                     new POINT { X = 0, Y = 0 }, (uint)MONITOR_DEFAULTTOPRIMARY);
                 var mi = new MONITORINFO { cbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
 
-                if (!GetMonitorInfo(primary, ref mi)) {
-                    int sx = GetSystemMetrics(SM_CXSCREEN);
-                    SetWindowPos(hWnd, IntPtr.Zero, sx + 100, cursor.Y, 0, 0,
-                        SWP_NOSIZE | SWP_NOZORDER);
-                    return;
-                }
-
+                //if (!GetMonitorInfo(primary, ref mi)) {
+                //    int sx = GetSystemMetrics(SM_CXSCREEN);
+                //    SetWindowPos(hWnd, IntPtr.Zero, sx + 100, cursor.Y, 0, 0,
+                //        SWP_NOSIZE | SWP_NOZORDER);
+                //    return;
+                //}
+                if (!GetMonitorInfo(primary, ref mi)) { Debug.WriteLine("[Below] GetMonitorInfo failed"); return; }
                 int safetyMargin = Math.Max(windowWidth, 200);
                 int offX = mi.rcMonitor.right + 100 + safetyMargin;
                 int offY = cursor.Y;

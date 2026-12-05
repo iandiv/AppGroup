@@ -1,4 +1,5 @@
-﻿using IWshRuntimeLibrary;
+﻿using AppGroup.Extensibility;
+using IWshRuntimeLibrary;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -44,9 +45,11 @@ namespace AppGroup {
         public string LabelPosition { get; set; } = "Bottom";
         public string HeaderPosition { get; set; } = "Top";
         public string Layout { get; set; } = "Default";
+        public bool OpenDirectly { get; set; } = true;
 
-     public   bool ShowOnTray { get; set; } = false;
+        public bool ShowOnTray { get; set; } = false;
         public string SortMode { get; set; } = "Manual";
+        public string IconSize { get; set; } = "Normal";
         public Dictionary<string, PathData> Path { get; set; }
     }
 
@@ -71,15 +74,67 @@ namespace AppGroup {
         public event PropertyChangedEventHandler PropertyChanged;
         public bool IsSubgroup { get; set; }
         public string SubgroupName { get; set; }
-      
+
+        public bool IsFolder { get; set; }
+        public string FolderPath { get; set; }
+
+        private Brush? _badgeBrush;
+        public Brush? BadgeBrush => _badgeBrush;
+        public Visibility BadgeVisibility => _badgeBrush == null ? Visibility.Collapsed : Visibility.Visible;
+        internal void SetBadge(Brush? b) {
+            if (ReferenceEquals(_badgeBrush, b)) return;
+            _badgeBrush = b;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BadgeBrush)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BadgeVisibility)));
+        }
+        // True while an extension popup (nested group / folder) opened from this item is showing: the item keeps its highlight.
+        private bool _subOpen;
+        public bool SubOpen {
+            get => _subOpen;
+            set {
+                if (_subOpen == value) return;
+                _subOpen = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SubOpen)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HotVisibility)));
+            }
+        }
+        private bool _menuOpen;
+        public bool MenuOpen {
+            get => _menuOpen;
+            set {
+                if (_menuOpen == value) return;
+                _menuOpen = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MenuOpen)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HotVisibility)));
+            }
+        }
+        public Visibility HotVisibility => _subOpen || _menuOpen ? Visibility.Visible : Visibility.Collapsed;
+
     }
 
     public sealed partial class PopupWindow : Window {
-        private const int BUTTON_SIZE = 40;
-        private const int BUTTON_SIZE_WITH_LABEL = 56;
-        private const int BUTTON_HEIGHT_HORIZONTAL_LABEL = 40;
-        private const int BUTTON_WIDTH_HORIZONTAL_LABEL = 180;
-        private const int ICON_SIZE = 24;
+        // Set per group by ApplyIconSize (Small / Normal / Large)
+        private int BUTTON_SIZE = 40;
+        private int BUTTON_SIZE_WITH_LABEL = 56;
+        private int BUTTON_HEIGHT_HORIZONTAL_LABEL = 40;
+        private int BUTTON_WIDTH_HORIZONTAL_LABEL = 180;
+        private int ICON_SIZE = 24;
+        private string _iconSizeName = "Normal";
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WINDOWPOS { public IntPtr hwnd, hwndInsertAfter; public int x, y, cx, cy; public uint flags; }
+        // Returns true when the size changed, so the item templates must be rebuilt
+        private bool ApplyIconSize(string name) {
+            name = string.IsNullOrEmpty(name) ? "Normal" : name;
+            if (name == _iconSizeName) return false;
+            var m = IconMetrics.For(name);
+            BUTTON_SIZE = m.Button;
+            BUTTON_SIZE_WITH_LABEL = m.ButtonLabel;
+            BUTTON_HEIGHT_HORIZONTAL_LABEL = m.HeightH;
+            BUTTON_WIDTH_HORIZONTAL_LABEL = m.WidthH;
+            ICON_SIZE = m.Icon;
+            _iconSizeName = name;
+            return true;
+        }
         private const int BUTTON_MARGIN = 4;
         private const int DEFAULT_LABEL_SIZE = 12;
         private const string DEFAULT_LABEL_POSITION = "Bottom";
@@ -94,8 +149,7 @@ namespace AppGroup {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
         };
 
-        private readonly Dictionary<int, EditGroupWindow> _openEditWindows = new Dictionary<int, EditGroupWindow>();
-        private readonly WindowHelper _windowHelper;    
+        private readonly WindowHelper _windowHelper;
         private ObservableCollection<PopupItem> PopupItems = new ObservableCollection<PopupItem>();
         private Dictionary<string, GroupData> _groups;
         private GridView _gridView;
@@ -108,9 +162,13 @@ namespace AppGroup {
         private DataTemplate _itemTemplate;
         private DataTemplate _itemTemplateWithLabel;
         private DataTemplate _itemTemplateHorizontalLabel;
+        private const string BadgeDot = @"<Border Width=""6"" Height=""3"" CornerRadius=""1.5"" VerticalAlignment=""Bottom"" HorizontalAlignment=""Center""
+    Margin=""0,0,0,1"" IsHitTestVisible=""False"" Visibility=""{Binding BadgeVisibility}"" Background=""{Binding BadgeBrush}""/>";
+        private const string HotBg = @"<Border Visibility=""{Binding HotVisibility}"" CornerRadius=""5"" Margin=""-4"" Background=""{ThemeResource SubtleFillColorSecondaryBrush}"" IsHitTestVisible=""False""/>";
         private ItemsPanelTemplate _panelTemplate;
         private ItemsPanelTemplate _panelTemplateWithLabel;
         private ItemsPanelTemplate _panelTemplateHorizontalLabel;
+        private const string ClickTarget = "popup.item.click";
         private string _sortMode = "Manual";
         private bool _showLabels = false;
         private int _labelSize = DEFAULT_LABEL_SIZE;
@@ -125,7 +183,7 @@ namespace AppGroup {
         private UISettings _uiSettings;
         private bool _isUISettingsSubscribed = false;
 
-        
+
         private CancellationTokenSource _iconLoadCts = new CancellationTokenSource();
         private readonly List<Task> _backgroundTasks = new List<Task>();
 
@@ -135,12 +193,16 @@ namespace AppGroup {
         private readonly Dictionary<string, PopupWindow> _openSubPopups = new Dictionary<string, PopupWindow>();
         private PopupWindow _parentPopup = null;
         private Storyboard _entranceStoryboard;
-        private bool _entranceStarted = false;  
+        private bool _entranceStarted = false;
         private bool _wasLaunchedFromTaskbar = false;
-
+        private readonly object _zLock = new();
         private int _isLoadingConfig = 0;
         private bool _isFlyoutOpen = false;
         private bool _isClosing = false;
+        private string _openSource;
+        private NativeMethods.POINT? _openAnchor;
+        private bool _openWasClick;
+        private TaskCompletionSource<bool> _closeTcs;
         private readonly CancellationTokenSource _windowCts = new CancellationTokenSource();
         private static readonly SemaphoreSlim _iconLoadSemaphore = new SemaphoreSlim(6, 6);
         private static BitmapImage _placeholderIcon;
@@ -150,9 +212,13 @@ namespace AppGroup {
         private static NativeMethods.LowLevelMouseProc _mouseHookProc;
 
         private static bool _isPopupCurrentlyOpen = false;
+        private static int _openSeq;
+        private int _slideSeq;
         private static DateTime _lastHiddenAt = DateTime.MinValue;
         private const int SLIDE_EXTRA_OFFSET = 60;
         private bool _cardLayoutActive;
+        private static bool _extActionsHooked;
+        private static DateTime _lastClickAt = DateTime.MinValue;
         public PopupWindow(string groupFilter = null) {
             InitializeComponent();
 
@@ -176,12 +242,14 @@ namespace AppGroup {
             _windowHelper.HasTitleBar = false;
             _windowHelper.IsAlwaysOnTop = true;
 
-            
-            NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
-            var workArea = DisplayArea.Primary.WorkArea;
-            this.AppWindow.Resize(new SizeInt32(workArea.Width * 2, workArea.Height * 2));
-            this.Hide();
 
+            NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
+            var initial = GetOffscreenSize();
+            this.AppWindow.Resize(initial);
+            this.Hide();
+            int disableTransitions = 1;
+            NativeMethods.DwmSetWindowAttribute(this.GetWindowHandle(),
+                NativeMethods.DWMWA_TRANSITIONS_FORCEDISABLED, ref disableTransitions, sizeof(int));
             InitializeTemplates();
             SetWindowIcon();
 
@@ -190,8 +258,39 @@ namespace AppGroup {
                 SubclassWindow();
             }
 
-            this.AppWindow.IsShownInSwitchers = false;
+           //try { this.AppWindow.IsShownInSwitchers = false; } catch (NotImplementedException) { }
             this.Activated += Window_Activated;
+            MainGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnAnyPointerPressed), true);
+            HookExtensionActions();
+        }
+        private void HookExtensionActions() {
+            if (_extActionsHooked) return;
+            _extActionsHooked = true;
+            ExtensionManager.ActionRequested += (extId, action, a, b) =>
+       DispatcherQueue.TryEnqueue(() => HandleExtensionAction(extId, action, a, b));
+        }
+
+        private bool _switchersHidden;
+        private void HideFromSwitchers() {
+            if (_switchersHidden) return;
+            try { this.AppWindow.IsShownInSwitchers = false; _switchersHidden = true; }   // PopupWindow: this.AppWindow.IsShownInSwitchers
+            catch (NotImplementedException ex) { System.Diagnostics.Debug.WriteLine($"IsShownInSwitchers: {ex.Message}"); }   // tried again on the next activation
+        }
+        private void HandleExtensionAction(string extId, string action, string a, string b) {
+            if (action == "close") {
+                var host = RootHost ?? this;
+                host.DispatcherQueue.TryEnqueue(() => host.CloseAllPopups());
+                return;
+            }
+            if (action == "opengroup" || action == "clickgroup") {
+                NativeMethods.POINT? at = null;
+                var p = b?.Split(',');
+                if (p is { Length: 2 } && int.TryParse(p[0].Trim(), out int x) && int.TryParse(p[1].Trim(), out int y))
+                    at = new NativeMethods.POINT { X = x, Y = y };
+                _ = OpenGroupAtAsync(a, at, fromClick: action == "clickgroup", source: extId);
+                return;
+            }
+            OnNestedAction(action, a, b);
         }
         internal async Task PreloadSubgroupsAsync(CancellationToken token = default) {
             try {
@@ -272,15 +371,26 @@ namespace AppGroup {
             if (nCode >= 0 && wParam == (IntPtr)NativeMethods.WM_LBUTTONDOWN) {
                 var hook = Marshal.PtrToStructure<NativeMethods.MSLLHOOKSTRUCT>(lParam);
                 _lastClickPos = hook.pt;
+                _lastClickAt = DateTime.Now;
             }
             return NativeMethods.CallNextHookEx(_mouseHookHandle, nCode, wParam, lParam);
         }
         private SizeInt32 GetOffscreenSize() {
-            var workArea = DisplayArea.Primary.WorkArea;
-            return new SizeInt32(workArea.Width * 2, workArea.Height * 2);
+            var w = DisplayArea.Primary.WorkArea;
+            return new SizeInt32(w.Width, w.Height);
         }
 
         private void AnimateWindowSlideUp(IntPtr hWnd, bool isSubPopup = false, Action onComplete = null, NativeMethods.POINT? cursorOverride = null) {
+            // Increment and NOTOPMOST are one step under the lock, so an older slide-up that already
+            // passed its check cannot set TOPMOST after this NOTOPMOST.
+            int slideSeq;
+            lock (_zLock) {
+                slideSeq = Interlocked.Increment(ref _slideSeq);
+                if (!isSubPopup)
+                    NativeMethods.SetWindowPos(hWnd, NativeMethods.HWND_NOTOPMOST, 0, 0, 0, 0,
+                        NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+            }
+
             NativeMethods.GetWindowRect(hWnd, out NativeMethods.RECT rect);
             int finalX = rect.left;
             int finalY = rect.top;
@@ -314,15 +424,11 @@ namespace AppGroup {
                 startY = finalY + windowHeight + SLIDE_EXTRA_OFFSET;
             }
 
-            if (!isSubPopup)
-                NativeMethods.SetWindowPos(hWnd, NativeMethods.HWND_NOTOPMOST, 0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
-
             NativeMethods.SetWindowPos(hWnd, IntPtr.Zero, startX, startY, 0, 0,
                 NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
             NativeMethods.ShowWindow(hWnd, NativeMethods.SW_SHOWNOACTIVATE);
+            Debug.WriteLine($"[Slide] topmost={IsTopmost(hWnd)} isForeground={NativeMethods.GetForegroundWindow() == hWnd}");
 
-            
             int intervalMs = GetRefreshIntervalMs(hWnd);
             int durationMs = 200;
             int steps = Math.Max(1, durationMs / intervalMs);
@@ -336,7 +442,7 @@ namespace AppGroup {
                 bool earlyTriggered = false;
 
                 while (true) {
-                    if (cts.IsCancellationRequested) break;
+                    if (cts.IsCancellationRequested || slideSeq != Volatile.Read(ref _slideSeq)) break;
 
                     currentStep++;
                     double t = (double)currentStep / steps;
@@ -366,9 +472,9 @@ namespace AppGroup {
                     );
 
                     double totalDistance = Math.Sqrt(
-      Math.Pow(finalX - startX, 2) +
-      Math.Pow(finalY - startY, 2)
-  );
+                        Math.Pow(finalX - startX, 2) +
+                        Math.Pow(finalY - startY, 2)
+                    );
                     double triggerDistancePx = totalDistance * 0.1;
 
                     if (!earlyTriggered && remainingDistance <= triggerDistancePx) {
@@ -379,10 +485,12 @@ namespace AppGroup {
                     }
 
                     if (currentStep >= steps) {
-
                         if (!isSubPopup)
-                            NativeMethods.SetWindowPos(hWnd, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
-                                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+                            lock (_zLock) {
+                                if (!cts.IsCancellationRequested && slideSeq == Volatile.Read(ref _slideSeq))
+                                    NativeMethods.SetWindowPos(hWnd, NativeMethods.HWND_TOPMOST, 0, 0, 0, 0,
+                                        NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+                            }
                         break;
                     }
                 }
@@ -390,12 +498,22 @@ namespace AppGroup {
         }
         private static BitmapImage GetOrCreatePlaceholder() {
             if (_placeholderIcon != null) return _placeholderIcon;
-            
+
             _placeholderIcon = new BitmapImage();
             return _placeholderIcon;
         }
 
         private void AnimateWindowSlideDown(IntPtr hWnd, Action onComplete) {
+            Trace("slide-down-start");
+
+            // Cancel any slide-up and remove TOPMOST atomically. After this, a slide-up
+            // that is still on its last iteration fails the check and can't restore TOPMOST.
+            lock (_zLock) {
+                Interlocked.Increment(ref _slideSeq);
+                NativeMethods.SetWindowPos(hWnd, NativeMethods.HWND_NOTOPMOST, 0, 0, 0, 0,
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+            }
+
             NativeMethods.GetWindowRect(hWnd, out NativeMethods.RECT rect);
             int startX = rect.left;
             int startY = rect.top;
@@ -424,8 +542,8 @@ namespace AppGroup {
                 endY = startY + windowHeight + SLIDE_EXTRA_OFFSET;
             }
 
-            NativeMethods.SetWindowPos(hWnd, NativeMethods.HWND_NOTOPMOST, 0, 0, 0, 0,
-                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+            var tray = NativeMethods.FindWindow("Shell_TrayWnd", null);
+            // Debug.WriteLine($"[Down] popupTopmost={IsTopmost(hWnd)} trayTopmost={IsTopmost(tray)}");
 
             int intervalMs = GetRefreshIntervalMs(hWnd);
             int durationMs = 150;
@@ -434,10 +552,11 @@ namespace AppGroup {
             var cts = _windowCts;
 
             System.Threading.Timer timer = null;
+            int done = 0;
             timer = new System.Threading.Timer(_ => {
                 if (cts.IsCancellationRequested) { onComplete?.Invoke(); timer?.Dispose(); return; }
                 currentStep++;
-                double t = (double)currentStep / steps;
+                double t = Math.Min(1.0, (double)currentStep / steps);   // overlapping ticks must not pass 1 (Sqrt gives NaN)
                 double ease = 1 - Math.Sqrt(1 - Math.Pow(t, 2));
                 int currentX = (int)(startX + (endX - startX) * ease);
                 int currentY = (int)(startY + (endY - startY) * ease);
@@ -445,12 +564,67 @@ namespace AppGroup {
                     NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
 
                 if (currentStep >= steps) {
-                    onComplete?.Invoke();
+                    if (Interlocked.Exchange(ref done, 1) == 0) onComplete?.Invoke();
                     timer?.Dispose();
                 }
             }, null, intervalMs, intervalMs);
         }
 
+        private DispatcherQueueTimer? _badgeTimer;
+        private static readonly Dictionary<string, Brush> _badgeBrushes = new(StringComparer.OrdinalIgnoreCase);
+        private const string BadgeTarget = "popup.item";
+
+        private void StartBadgeRefresh() {
+            if (!ExtensionManager.HasDecorators(BadgeTarget)) return;
+            RefreshBadges();
+            if (_badgeTimer == null) {
+                _badgeTimer = DispatcherQueue.CreateTimer();
+                _badgeTimer.Interval = TimeSpan.FromSeconds(2);
+                _badgeTimer.Tick += (_, _) => {
+                    if (_windowCts.IsCancellationRequested) { _badgeTimer?.Stop(); return; }
+                    if (!this.AppWindow.IsVisible) return;                      // hidden: skip, do not poll
+                    if (!ExtensionManager.HasDecorators(BadgeTarget)) {         // disabled meanwhile: clear and stop
+                        foreach (var i in PopupItems) i.SetBadge(null);
+                        _badgeTimer?.Stop(); return;
+                    }
+                    RefreshBadges();
+                };
+            }
+            if (!_badgeTimer.IsRunning) _badgeTimer.Start();
+        }
+
+        private void RefreshBadges() {
+            try {
+                var items = PopupItems.ToList();
+                if (items.Count == 0) return;
+                var infos = items.Select(i => new ItemInfo(i.Path, i.Args, i.Name, i.IsFolder,
+                    i.IsSubgroup, i.SubgroupName, _groupFilter)).ToList();
+                var badges = ExtensionManager.GetItemBadges(BadgeTarget, infos);
+                bool dark = (Content as FrameworkElement)?.ActualTheme != ElementTheme.Light;
+                for (int i = 0; i < items.Count; i++)
+                    items[i].SetBadge(badges[i] is { } b ? BrushFor(b.Color, dark) : null);
+            }
+            catch (Exception ex) { Debug.WriteLine($"Badges: {ex.Message}"); }
+        }
+
+        private static Brush BrushFor(string color, bool dark) {
+            bool auto = color.Equals("auto", StringComparison.OrdinalIgnoreCase);
+            string key = auto ? (dark ? "auto-dark" : "auto-light") : color;
+            if (_badgeBrushes.TryGetValue(key, out var cached)) return cached;
+            Windows.UI.Color c;
+            if (auto)
+                c = dark ? Windows.UI.Color.FromArgb(255, 154, 154, 154) : Windows.UI.Color.FromArgb(255, 95, 95, 95);
+            else if (color.Equals("accent", StringComparison.OrdinalIgnoreCase))
+                c = new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Accent);
+            else {
+                var h = color.TrimStart('#');
+                if (h.Length == 6) h = "FF" + h;
+                c = h.Length == 8 && uint.TryParse(h, System.Globalization.NumberStyles.HexNumber, null, out var v)
+                    ? Windows.UI.Color.FromArgb((byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v)
+                    : Windows.UI.Color.FromArgb(255, 128, 128, 128);
+            }
+            return _badgeBrushes[key] = new SolidColorBrush(c);
+        }
         private int GetRefreshIntervalMs(IntPtr hWnd) {
             try {
                 IntPtr monitor = NativeMethods.MonitorFromWindow(hWnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
@@ -492,6 +666,13 @@ namespace AppGroup {
         }
 
         private IntPtr SubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, IntPtr uIdSubclass, IntPtr dwRefData) {
+            if (msg == 0x0047 /* WM_WINDOWPOSCHANGED */) {
+                var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+                if (wp.x < 100 && wp.y < 100 && this.AppWindow.IsVisible)
+                    Debug.WriteLine($"[WP] {DateTime.Now:ss.fff} x={wp.x} y={wp.y} {wp.cx}x{wp.cy} flags=0x{wp.flags:X} group={_groupFilter} items={PopupItems.Count}\n{Environment.StackTrace}");
+            }
+            else if (msg == 0x0018 /* WM_SHOWWINDOW */ && wParam != IntPtr.Zero)
+                Debug.WriteLine($"[SHOW] {DateTime.Now:ss.fff} group={_groupFilter} items={PopupItems.Count}\n{Environment.StackTrace}");
             if (msg == NativeMethods.WM_COPYDATA) {
                 try {
                     NativeMethods.COPYDATASTRUCT cds = (NativeMethods.COPYDATASTRUCT)Marshal.PtrToStructure(
@@ -509,19 +690,38 @@ namespace AppGroup {
                             if (parts.Length == 2 && int.TryParse(parts[0], out int x) && int.TryParse(parts[1], out int y))
                                 parsedClickPos = new NativeMethods.POINT { X = x, Y = y };
                         }
-                        this.DispatcherQueue.TryEnqueue(async () => {
-                            bool sameGroupAsCurrent = string.Equals(_groupFilter, groupName, StringComparison.OrdinalIgnoreCase);
-                            if (sameGroupAsCurrent &&
-                                (_isPopupCurrentlyOpen || _isClosing ||
-                                 (DateTime.Now - _lastHiddenAt) < TimeSpan.FromMilliseconds(400))) {
-                                return; // same group, still open/closing from this click — ignore
-                            }
+                        //                   this.DispatcherQueue.TryEnqueue(async () => {
+                        //                       if (_parentPopup == null) RootHost = this;
+                        //                       bool sameGroupAsCurrent = string.Equals(_groupFilter, groupName, StringComparison.OrdinalIgnoreCase);
+                        //                       bool closedByThisClick = _lastClickAt != DateTime.MinValue
+                        //&& _lastHiddenAt >= _lastClickAt - TimeSpan.FromMilliseconds(50);
+                        //                       if (sameGroupAsCurrent &&
+                        //                           (_isPopupCurrentlyOpen || _isClosing || closedByThisClick)) {
+                        //                           return; // same group, open, closing, or closed by this very click: ignore
+                        //                       }
+                        //                       // NEW: another group's popup may still be closing (the taskbar click deactivated it).
+                        //                       // Its cleanup clears items and _groups, so let it finish first. Capped at ~600 ms.
+                        //                       for (int i = 0; i < 30 && _isClosing; i++) await Task.Delay(20);
 
-                            NativeMethods.ForceForegroundWindow(this.GetWindowHandle());
-                            _groupFilter = groupName;
-                            _receivedCursorPos = parsedClickPos ?? _lastClickPos;
-                            await LoadConfiguration();
-                        });
+                        //                       _groupFilter = groupName;
+                        //                       _receivedCursorPos = parsedClickPos ?? _lastClickPos;
+                        //                       int seq = ++_openSeq;
+                        //                       NativeMethods.ForceForegroundWindow(this.GetWindowHandle());
+
+                        //                       await LoadConfiguration();
+
+                        //                       _isLoaded = true;
+                        //                       _hasBeenLoaded = true;
+
+                        //                       await Task.Delay(250);
+                        //                       if (seq != _openSeq) return;   // a newer click took over; its own check handles focus
+                        //                       if (_parentPopup == null && _isPopupCurrentlyOpen && !_isClosing && !_folderOpening &&
+                        //                           !IsAnywhereInChain(NativeMethods.GetForegroundWindow()))
+                        //                           CloseAllPopups();
+                        //                   });
+
+
+                        this.DispatcherQueue.TryEnqueue(async () => await OpenGroupAtAsync(groupName, parsedClickPos, fromClick: true));
                     }
                 }
                 catch (Exception ex) {
@@ -531,6 +731,108 @@ namespace AppGroup {
             return NativeMethods.DefSubclassProc(hWnd, msg, wParam, lParam);
         }
 
+        private void Trace(string tag) {
+            NativeMethods.GetWindowRect(this.GetWindowHandle(), out var r);
+            Debug.WriteLine($"[T {DateTime.Now:ss.fff}] {tag} | inst={GetHashCode()} group={_groupFilter} vis={AppWindow.IsVisible} " +
+                $"rect={r.left},{r.top} {r.right - r.left}x{r.bottom - r.top} open={_isPopupCurrentlyOpen} closing={_isClosing} loaded={_isLoaded} items={PopupItems.Count}");
+        }
+        private static readonly SemaphoreSlim _openGate = new(1, 1);
+
+        private int _openRequest;   // bumped on every request; only the newest waiting one runs
+
+        internal async Task OpenGroupAtAsync(string groupName, NativeMethods.POINT? at, bool fromClick, string source = "pinned") {
+            int request = Interlocked.Increment(ref _openRequest);
+            await _openGate.WaitAsync();
+            bool held = true;
+            void Release() { if (held) { held = false; _openGate.Release(); } }
+            try {
+                if (request != Volatile.Read(ref _openRequest)) return;   // a newer press came in while waiting
+                await OpenGroupAtCoreAsync(groupName, at, fromClick, source, Release);
+            }
+            finally { Release(); }
+        }
+        internal async Task OpenGroupAtCoreAsync(string groupName, NativeMethods.POINT? at, bool fromClick, string source = "pinned", Action releaseGate = null) {
+            Trace("open-enter " + groupName);
+            if (_parentPopup == null) RootHost = this;
+            bool sameGroupAsCurrent = string.Equals(_groupFilter, groupName, StringComparison.OrdinalIgnoreCase);
+            // same place on screen = same anchor (a pinned click and a hotkey aimed at that icon match; the tray does not)
+            var newPt = at ?? _lastClickPos;
+            bool sameSource = _openAnchor.HasValue &&
+                Math.Abs(_openAnchor.Value.X - newPt.X) < 60 && Math.Abs(_openAnchor.Value.Y - newPt.Y) < 60;
+
+            // same group, same source, hotkey/extension press: toggle closed
+            if (!fromClick && sameGroupAsCurrent && _isPopupCurrentlyOpen && !_isClosing) {
+                CloseAllPopups();
+                return;
+            }
+
+            bool closedByThisClick = fromClick && sameSource && _lastClickAt != DateTime.MinValue
+                && _lastHiddenAt >= _lastClickAt - TimeSpan.FromMilliseconds(50);
+            if (sameGroupAsCurrent && sameSource && (_isPopupCurrentlyOpen || _isClosing || closedByThisClick)) return;
+
+            // different group or different source while open: close the old one first
+            if ((!sameGroupAsCurrent || !sameSource) && _isPopupCurrentlyOpen && !_isClosing) {
+                bool extensionOpen = ExtensionManager.HasWindow;   // read before closing
+                CloseAllPopups();
+                // _closeTcs only tracks this window. An extension window (folder popup) slides down on its own (150 ms).
+                if (extensionOpen) await Task.Delay(200);
+            }
+
+            // A close may already be running (a toggle or an earlier hotkey). Its slide-down timer would hide and park
+            // the window after the new popup starts opening, so wait until it has finished.
+            var closing = _closeTcs?.Task;
+            if (closing != null && !closing.IsCompleted) await Task.WhenAny(closing, Task.Delay(500));
+            Trace("after-close-wait");
+            for (int i = 0; i < 30 && _isClosing; i++) await Task.Delay(20);
+
+            _groupFilter = groupName;
+            _openSource = source;
+            _openWasClick = fromClick;
+            _ = Task.Run(() => Program.RecordLastGroup(groupName));
+            // Pinned-icon click: no point was sent, so snap the raw click to the center of the group's taskbar button
+            if (fromClick && at == null && _parentPopup == null && IsPointOnTaskbar(_lastClickPos)) {
+                var click = _lastClickPos;
+                at = await Task.Run(() => {
+                    try {
+                        return TaskbarButtonLocator.TryFind(groupName, click.X, click.Y, out int sx, out int sy)
+                            ? new NativeMethods.POINT { X = sx, Y = sy }
+                            : (NativeMethods.POINT?)null;
+                    }
+                    catch { return (NativeMethods.POINT?)null; }
+                });
+            }
+            _receivedCursorPos = at ?? _lastClickPos;
+            _openAnchor = at ?? _lastClickPos;
+            int seq = ++_openSeq;
+
+            var tray = NativeMethods.FindWindow("Shell_TrayWnd", null);
+            if (tray != IntPtr.Zero) NativeMethods.ForceForegroundWindow(tray);
+            await Task.Delay(30);
+            NativeMethods.ForceForegroundWindow(this.GetWindowHandle());
+            Trace("after-force-fg");
+            await LoadConfiguration();
+
+            _isLoaded = true;
+            _hasBeenLoaded = true;
+
+            releaseGate?.Invoke();   // the open is done; the focus check below must not block the next press
+
+            await Task.Delay(250);
+            if (seq != _openSeq) return;
+            if (_parentPopup == null && _isPopupCurrentlyOpen && !_isClosing && !_folderOpening &&
+                !IsAnywhereInChain(NativeMethods.GetForegroundWindow()))
+                CloseAllPopups();
+        }
+        private static bool IsPointOnTaskbar(NativeMethods.POINT p) {
+            foreach (var cls in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" }) {
+                IntPtr h = IntPtr.Zero;
+                while ((h = NativeMethods.FindWindowEx(IntPtr.Zero, h, cls, null)) != IntPtr.Zero)
+                    if (NativeMethods.GetWindowRect(h, out var r) &&
+                        p.X >= r.left && p.X < r.right && p.Y >= r.top && p.Y < r.bottom)
+                        return true;
+            }
+            return false;
+        }
         private void UpdateMainGridBackground(UISettings uiSettings) {
             var settings = SettingsHelper.GetCurrentSettings();
             string popupTheme = settings?.PopupTheme ?? "WindowsMode";
@@ -602,6 +904,8 @@ namespace AppGroup {
         }
 
         private void InitializeTemplates() {
+            int iconPad = (BUTTON_SIZE - ICON_SIZE) / 2;
+
             _itemTemplate = (DataTemplate)XamlReader.Load(
                 $@"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
     xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
@@ -609,12 +913,13 @@ namespace AppGroup {
           Width=""{BUTTON_SIZE}"" Height=""{BUTTON_SIZE}""
  Background=""Transparent""
           ToolTipService.ToolTip=""{{Binding ToolTip}}"">
+{HotBg}
         <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
-               Stretch=""Uniform"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Margin=""8"" />
-    </Grid>
+             Stretch=""Uniform"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Margin=""{iconPad}"" />
+  {BadgeDot} 
+</Grid>
 </DataTemplate>");
-
-            const int EFFECTIVE_BUTTON_WIDTH = BUTTON_SIZE + (BUTTON_MARGIN * 2);
+            int EFFECTIVE_BUTTON_WIDTH = BUTTON_SIZE + (BUTTON_MARGIN * 2);
             _panelTemplate = (ItemsPanelTemplate)XamlReader.Load(
                 $@"<ItemsPanelTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
                 xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
@@ -624,21 +929,53 @@ namespace AppGroup {
             </ItemsPanelTemplate>");
         }
 
+
+        private PopupItem _extItem;   // the item whose extension popup is open
+        private PopupItem _extClosedItem;      // the item whose extension popup was just closed
+        private DateTime _extClosedAt = DateTime.MinValue;
+        private void SetExtItem(PopupItem item) {
+            if (item == null && _extItem != null) { _extClosedItem = _extItem; _extClosedAt = DateTime.Now; }
+            if (_extItem != null) _extItem.SubOpen = false;
+            _extItem = item;
+            if (item != null) item.SubOpen = true;
+        }
+
+        // True when the click that is being handled is the one that just closed this item's popup: it must not reopen it.
+        private bool ClosedByThisClick(PopupItem item) {
+            if (item == null || !ReferenceEquals(item, _extClosedItem) || _lastClickAt == DateTime.MinValue) return false;
+            bool yes = (_extClosedAt - _lastClickAt).TotalMilliseconds > -50 && (DateTime.Now - _extClosedAt).TotalMilliseconds < 3000;
+            _extClosedItem = null;
+            return yes;
+        }
+
+        // Any press inside this window closes the open extension popup (same as NestedGroups).
+        private void OnAnyPointerPressed(object sender, PointerRoutedEventArgs e) {
+            if (_extItem == null) return;
+            ExtensionManager.CloseAll();
+            SetExtItem(null);
+        }
         private void CreateLabelTemplates(int fontSize) {
-            const int EFFECTIVE_BUTTON_WIDTH_WITH_LABEL = BUTTON_SIZE_WITH_LABEL + (BUTTON_MARGIN * 2);
+            int EFFECTIVE_BUTTON_WIDTH_WITH_LABEL = BUTTON_SIZE_WITH_LABEL + (BUTTON_MARGIN * 2);
             _itemTemplateWithLabel = (DataTemplate)XamlReader.Load(
                 $@"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
     xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
+   <Grid VerticalAlignment=""Center"" HorizontalAlignment=""Center""
+      Width=""{BUTTON_SIZE_WITH_LABEL}"" Height=""{BUTTON_SIZE_WITH_LABEL}""
+      Background=""Transparent"" ToolTipService.ToolTip=""{{Binding ToolTip}}"">
+    {HotBg}
     <StackPanel VerticalAlignment=""Center"" HorizontalAlignment=""Center""
-          Width=""{BUTTON_SIZE_WITH_LABEL}"" Height=""{BUTTON_SIZE_WITH_LABEL}""
+          Width=""{BUTTON_SIZE_WITH_LABEL}"" Height=""{BUTTON_SIZE_WITH_LABEL}"">
  Background=""Transparent""
           ToolTipService.ToolTip=""{{Binding ToolTip}}"">
+          <Grid>
         <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
                Stretch=""Uniform"" HorizontalAlignment=""Center"" Margin=""4,6,4,2"" />
+        {BadgeDot}
+    </Grid>
         <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fontSize}""
                    TextTrimming=""CharacterEllipsis"" TextAlignment=""Center""
                    HorizontalAlignment=""Center"" MaxWidth=""{BUTTON_SIZE_WITH_LABEL - 4}"" Opacity=""0.9"" />
-    </StackPanel>
+  </StackPanel></Grid>
 </DataTemplate>");
 
             _panelTemplateWithLabel = (ItemsPanelTemplate)XamlReader.Load(
@@ -649,22 +986,26 @@ namespace AppGroup {
                               ItemHeight=""{EFFECTIVE_BUTTON_WIDTH_WITH_LABEL}""
                               HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
             </ItemsPanelTemplate>");
-
-            const int EFFECTIVE_BUTTON_HEIGHT_HORIZONTAL = BUTTON_HEIGHT_HORIZONTAL_LABEL + (BUTTON_MARGIN * 2);
+            int EFFECTIVE_BUTTON_HEIGHT_HORIZONTAL = BUTTON_HEIGHT_HORIZONTAL_LABEL + (BUTTON_MARGIN * 2);
             _itemTemplateHorizontalLabel = (DataTemplate)XamlReader.Load(
-                $@"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
-    xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
-    <Grid Width=""{BUTTON_WIDTH_HORIZONTAL_LABEL}"" Height=""{BUTTON_HEIGHT_HORIZONTAL_LABEL}""
- Background=""Transparent""
-          ToolTipService.ToolTip=""{{Binding ToolTip}}"">
-        <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"" HorizontalAlignment=""Left"">
+      $@"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
+xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
+<Grid Width=""{BUTTON_WIDTH_HORIZONTAL_LABEL}"" Height=""{BUTTON_HEIGHT_HORIZONTAL_LABEL}""
+Background=""Transparent""
+      ToolTipService.ToolTip=""{{Binding ToolTip}}"">
+{HotBg}
+    <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"" HorizontalAlignment=""Left"">
+        <Grid>
             <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
                    Stretch=""Uniform"" VerticalAlignment=""Center"" Margin=""8,0,8,0"" />
+            {BadgeDot}
+        </Grid>
             <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fontSize}""
-                       TextTrimming=""CharacterEllipsis"" VerticalAlignment=""Center""
-                       MaxWidth=""{BUTTON_WIDTH_HORIZONTAL_LABEL - ICON_SIZE - 12}"" Opacity=""0.9"" />
-        </StackPanel>
-    </Grid>
+                   TextTrimming=""CharacterEllipsis"" VerticalAlignment=""Center""
+                   Margin=""5,0,0,0""
+                   MaxWidth=""{BUTTON_WIDTH_HORIZONTAL_LABEL - ICON_SIZE - 12 - 6}"" Opacity=""0.9"" />
+    </StackPanel>
+</Grid>
 </DataTemplate>");
 
             _panelTemplateHorizontalLabel = (ItemsPanelTemplate)XamlReader.Load(
@@ -678,13 +1019,15 @@ namespace AppGroup {
         }
 
         private DateTime _lastConfigLoad = DateTime.MinValue;
+        private DateTime _lastDirectOpenAt = DateTime.MinValue;
+        private string _lastDirectGroup;
 
         private async Task LoadConfiguration() {
-          
+
             if (Interlocked.CompareExchange(ref _isLoadingConfig, 1, 0) != 0) return;
             try {
                 string configPath = JsonConfigHelper.GetDefaultConfigPath();
-                
+
                 _groups = await Task.Run(() => {
                     string json = JsonConfigHelper.ReadJsonFromFile(configPath);
                     return JsonSerializer.Deserialize<Dictionary<string, GroupData>>(json, JsonOptions);
@@ -692,6 +1035,34 @@ namespace AppGroup {
                 _lastConfigLoad = File.GetLastWriteTime(configPath);
 
                 if (_groups != null) {
+                    if (_parentPopup == null && !string.IsNullOrEmpty(_groupFilter)) {
+                        var single = _groups.FirstOrDefault(g =>
+                            g.Value.GroupName.Equals(_groupFilter, StringComparison.OrdinalIgnoreCase)).Value;
+                        // The extension that handles folders decides whether this group opens a folder directly (IGroupOpenHandler).
+                        string folder = single == null ? null : ExtensionManager.DirectTarget(single.GroupName);
+                        if (folder != null) {
+                            // LoadConfiguration can run twice for one open (WM_COPYDATA + Activated). Only that case is a duplicate:
+                            // the same group, still open, within a second. A different group, or a reopen after a close, must go through.
+                            bool duplicate = _isPopupCurrentlyOpen
+                                && string.Equals(_lastDirectGroup, single.GroupName, StringComparison.OrdinalIgnoreCase)
+                                && (DateTime.Now - _lastDirectOpenAt).TotalMilliseconds <= 1000;
+                            if (!duplicate) {
+                                _lastDirectOpenAt = DateTime.Now;
+                                _lastDirectGroup = single.GroupName;
+                                if (ExtensionManager.CanHandle("folder")) {
+                                    _wasLaunchedFromTaskbar = false;
+                                    _isPopupCurrentlyOpen = true;
+                                    var at = _receivedCursorPos ?? _lastClickPos;
+                                    _receivedCursorPos = null;
+                                    OpenFolderPopup(folder, at, single);
+                                }
+                                else {
+                                    TryLaunchApp(folder, "");
+                                }
+                            }
+                            return;
+                        }
+                    }
                     await InitializeWindow();
                     await CreateDynamicContent();
 
@@ -703,8 +1074,6 @@ namespace AppGroup {
                             string layout = filteredGroup.Value.Layout ?? "Default";
                             _isCardLayout = (layout == "Card");
                             bool groupHeader = filteredGroup.Value.GroupHeader;
-
-                            Debug.WriteLine($"[HeaderDebug] group={_groupFilter} headerPosition={headerPosition} isSubPopup={_parentPopup != null} groupHeader={groupHeader}");
 
                             ApplyGroupLayout(headerPosition, layout, groupHeader);
                         }
@@ -778,6 +1147,7 @@ namespace AppGroup {
                     AllowDrop = true,
                     ItemTemplate = selectedItemTemplate,
                     ItemsPanel = selectedPanelTemplate,
+                    ItemContainerStyle = GetGridItemStyle(),
                 };
                 _gridView.ItemContainerTransitions = null;
                 _gridView.Transitions = null;
@@ -805,9 +1175,10 @@ namespace AppGroup {
                     this.AppWindow.Resize(new SizeInt32(250, 120));
                 }
             }
+            StartBadgeRefresh();
         }
 
-        
+
         private void UnsubscribeGridViewHandlers() {
             if (_gridView != null) {
                 _gridView.RightTapped -= GridView_RightTapped;
@@ -939,6 +1310,7 @@ namespace AppGroup {
         // }
 
         private async Task InitializeWindow() {
+            var settings = await SettingsHelper.LoadSettingsAsync();
             int maxPathItems = 1;
             int maxColumns = 1;
             bool groupHeader = false;
@@ -975,12 +1347,13 @@ namespace AppGroup {
                 headerPosition = filteredGroup.Value.HeaderPosition ?? "Top";
                 layout = filteredGroup.Value.Layout ?? "Default";
                 _sortMode = filteredGroup.Value.SortMode ?? "Manual";
-
+                if (ApplyIconSize(filteredGroup.Value.IconSize)) InitializeTemplates();
                 if (_showLabels) CreateLabelTemplates(_labelSize);
                 if (!int.TryParse(filteredGroup.Key, out _groupId))
                     Debug.WriteLine($"Error: Group key '{filteredGroup.Key}' is not a valid integer ID");
             }
             else {
+                if (ApplyIconSize("Normal")) InitializeTemplates();
                 foreach (var group in _groups.Values) {
                     maxPathItems = Math.Max(maxPathItems, group.Path.Count);
                     maxColumns = Math.Max(maxColumns, group.GroupCol);
@@ -1014,12 +1387,11 @@ namespace AppGroup {
 
             int scaledWidth = (int)(dynamicWidth * scaleFactor);
             int scaledHeight = (int)(dynamicHeight * scaleFactor);
-            if (groupHeader) scaledHeight += 40;
+            if (groupHeader) scaledHeight += (int)(40 * scaleFactor);
 
-            int finalWidth = scaledWidth + 30;
-            int finalHeight = scaledHeight + 20;
-            if (layout == "Card" && groupHeader) finalHeight += 15;
-
+            int finalWidth = scaledWidth + (int)(30 * scaleFactor);
+            int finalHeight = scaledHeight + (int)(20 * scaleFactor);
+            if (layout == "Card" && groupHeader) finalHeight += (int)(15 * scaleFactor);
             int screenHeight = (int)DisplayArea.Primary.WorkArea.Height;
             int maxAllowedHeight = screenHeight - 30;
             if (finalHeight > maxAllowedHeight) finalHeight = maxAllowedHeight;
@@ -1031,8 +1403,15 @@ namespace AppGroup {
 
             var compositor = ElementCompositionPreview.GetElementVisual(MainGrid).Compositor;
             await compositor.RequestCommitAsync();
+            NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
+            if (dpiTargetPoint.HasValue)
+                NativeMethods.MoveWindowToMonitorOf(this.GetWindowHandle(), dpiTargetPoint.Value);
+            Trace("after-move-monitor");
+            _windowHelper.SetSize(finalWidth, finalHeight);
             _windowHelper.IsAlwaysOnTop = true;
+            Trace("before-show");
             if (_parentPopup == null) _isPopupCurrentlyOpen = true;
+          //  Debug.WriteLine($"[Init] pos={(_receivedCursorPos.HasValue ? $"{_receivedCursorPos.Value.X},{_receivedCursorPos.Value.Y}" : "null")} fromTaskbar={IsLaunchedFromTaskbar(_receivedCursorPos)} autoHide={NativeMethods.IsTaskbarAutoHide()}");
             if (_parentPopup != null) {
                 PositionSubPopupNearParent();
                 MainGrid.UpdateLayout();
@@ -1041,26 +1420,27 @@ namespace AppGroup {
             }
             else if (IsLaunchedFromTaskbar(_receivedCursorPos)) {
                 _wasLaunchedFromTaskbar = true;
-                NativeMethods.PositionWindowOffScreenBelow(this.GetWindowHandle());
+
+                //NativeMethods.PositionWindowOffScreenBelow(this.GetWindowHandle());
                 MainGrid.UpdateLayout();
 
+                _windowHelper.SetSize(finalWidth, finalHeight);
                 NativeMethods.PositionWindowAboveTaskbar(this.GetWindowHandle(), show: false, cursorOverride: _receivedCursorPos);
 
-                var settings = await SettingsHelper.LoadSettingsAsync();
                 if (settings.EnableWindowSlideAnimation) {
                     AnimateWindowSlideUp(this.GetWindowHandle(), isSubPopup: false, onComplete: null, cursorOverride: _receivedCursorPos);
                 }
                 else {
                     NativeMethods.ShowWindow(this.GetWindowHandle(), NativeMethods.SW_SHOWNOACTIVATE);
                 }
-                _receivedCursorPos = null;
+                //_receivedCursorPos = null;
                 return;
             }
             else {
                 _wasLaunchedFromTaskbar = false;
                 NativeMethods.PositionWindowAboveTaskbar(this.GetWindowHandle(), show: false, cursorOverride: _receivedCursorPos);
                 NativeMethods.ShowWindow(this.GetWindowHandle(), NativeMethods.SW_SHOWNOACTIVATE);
-                _receivedCursorPos = null;
+                //_receivedCursorPos = null;
             }
 
 
@@ -1070,11 +1450,27 @@ namespace AppGroup {
 
         }
         private void HideAndResetSize() {
+            Trace("hide-reset");
             this.Hide();
             var offscreen = GetOffscreenSize();
             _windowHelper.SetSize(offscreen.Width, offscreen.Height);
             NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
+            ClearContent();
         }
+
+        private void ClearContent() {
+            UnsubscribeGridViewHandlers();
+            _iconLoadCts.Cancel();
+            _iconLoadCts = new CancellationTokenSource();
+            PopupItems.Clear();
+            GridPanel.Children.Clear();
+            GridPanel.Opacity = 0;
+            Header.Visibility = Visibility.Collapsed;
+            HeaderText.Text = "";
+            _anyGroupDisplayed = false;
+        }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowLongW(IntPtr hWnd, int nIndex);
+        private static bool IsTopmost(IntPtr h) => (GetWindowLongW(h, -20) & 0x8) != 0;
         private void TriggerContentAnimation() {
             GridPanel.Opacity = 1;
             NativeMethods.GetCursorPos(out NativeMethods.POINT cursor);
@@ -1147,7 +1543,7 @@ namespace AppGroup {
             sb.Begin();
         }
         private void StopEntranceStoryboard() {
-            
+
             if (_entranceStarted && _entranceStoryboard != null) {
                 try { _entranceStoryboard.Stop(); } catch { }
                 _entranceStoryboard = null;
@@ -1228,19 +1624,19 @@ namespace AppGroup {
 
         private string _currentGridIconPath;
 
-        private async Task CreateGridIconFromReorder() {
+        private async Task CreateGridIconFromReorder(string groupName, IList<PopupItem> items) {
             try {
-                if (PopupItems == null || !PopupItems.Any()) return;
+                if (items == null || !items.Any()) return;
 
                 var filteredGroup = _groups.FirstOrDefault(g =>
-                    g.Value.GroupName.Equals(_groupFilter, StringComparison.OrdinalIgnoreCase));
+                    g.Value.GroupName.Equals(groupName, StringComparison.OrdinalIgnoreCase));
                 if (filteredGroup.Key == null) return;
 
                 string currentIcon = filteredGroup.Value.GroupIcon;
                 if (!currentIcon.Contains("grid")) return;
 
                 int gridSize = currentIcon.Contains("grid3") ? 3 : 2;
-                var gridItems = PopupItems.Take(gridSize * gridSize).Select(item => new ExeFileModel {
+                var gridItems = items.Take(gridSize * gridSize).Select(item => new ExeFileModel {
                     FileName = item.Name,
                     FilePath = item.Path,
                     Icon = item.Icon?.UriSource?.LocalPath ?? "",
@@ -1250,11 +1646,11 @@ namespace AppGroup {
                 }).ToList();
 
                 IconHelper iconHelper = new IconHelper();
-                string newGridIconPath = await iconHelper.CreateGridIconForPopupAsync(gridItems, gridSize, _groupFilter);
+                string newGridIconPath = await iconHelper.CreateGridIconForPopupAsync(gridItems, gridSize, groupName);
 
                 if (!string.IsNullOrEmpty(newGridIconPath)) {
                     _currentGridIconPath = newGridIconPath;
-                    await UpdateShortcutAndConfig(newGridIconPath, gridSize);
+                    await UpdateShortcutAndConfig(groupName, items, newGridIconPath, gridSize);
                 }
             }
             catch (Exception ex) {
@@ -1262,14 +1658,14 @@ namespace AppGroup {
             }
         }
 
-        private async Task UpdateShortcutAndConfig(string newIconPath, int gridSize) {
+        private async Task UpdateShortcutAndConfig(string groupName, IList<PopupItem> items, string newIconPath, int gridSize) {
             try {
                 string localAppDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 string groupsFolder = Path.Combine(localAppDataPath, "AppGroup", "Groups");
-                string groupFolder = Path.Combine(groupsFolder, _groupFilter);
+                string groupFolder = Path.Combine(groupsFolder, groupName);
                 if (!Directory.Exists(groupFolder)) return;
 
-                string shortcutPath = Path.Combine(groupFolder, $"{_groupFilter}.lnk");
+                string shortcutPath = Path.Combine(groupFolder, $"{groupName}.lnk");
                 if (File.Exists(shortcutPath)) {
                     IWshShell wshShell = new WshShell();
                     IWshShortcut shortcut = (IWshShortcut)wshShell.CreateShortcut(shortcutPath);
@@ -1277,11 +1673,11 @@ namespace AppGroup {
                     shortcut.Save();
                 }
 
-                await UpdateJsonConfiguration(newIconPath, gridSize);
+                await UpdateJsonConfiguration(groupName, items, newIconPath, gridSize);
 
-                bool isPinned = await TaskbarManager.IsShortcutPinnedToTaskbar(_groupFilter);
+                bool isPinned = await TaskbarManager.IsShortcutPinnedToTaskbar(groupName);
                 if (isPinned) {
-                    await TaskbarManager.UpdateTaskbarShortcutIcon(_groupFilter, newIconPath);
+                    await TaskbarManager.UpdateTaskbarShortcutIcon(groupName, newIconPath);
                     TaskbarManager.TryRefreshTaskbarWithoutRestartAsync();
                 }
             }
@@ -1347,30 +1743,32 @@ namespace AppGroup {
             }
         }
 
-        private async Task UpdateJsonConfiguration(string newIconPath, int gridSize) {
+
+        private async Task UpdateJsonConfiguration(string groupName, IList<PopupItem> items, string newIconPath, int gridSize) {
             try {
                 var filteredGroup = _groups.FirstOrDefault(g =>
-                    g.Value.GroupName.Equals(_groupFilter, StringComparison.OrdinalIgnoreCase));
+                    g.Value.GroupName.Equals(groupName, StringComparison.OrdinalIgnoreCase));
                 if (filteredGroup.Key == null) return;
                 if (!int.TryParse(filteredGroup.Key, out int groupId)) return;
 
                 Dictionary<string, (string tooltip, string args, string icon)> reorderedPaths =
-                    PopupItems.ToDictionary(
+                    items.ToDictionary(
                         item => item.Path,
                         item => (item.ToolTip, item.Args, item.CustomIconPath ?? ""));
 
                 JsonConfigHelper.AddGroupToJson(
-                    JsonConfigHelper.GetDefaultConfigPath(),
-                    groupId, filteredGroup.Value.GroupName, filteredGroup.Value.GroupHeader,
-                    newIconPath, filteredGroup.Value.GroupCol,
-                    filteredGroup.Value.ShowLabels,
-                    filteredGroup.Value.LabelSize > 0 ? filteredGroup.Value.LabelSize : DEFAULT_LABEL_SIZE,
-                    filteredGroup.Value.LabelPosition ?? DEFAULT_LABEL_POSITION,
-                    filteredGroup.Value.HeaderPosition ?? "Top",
-                    filteredGroup.Value.Layout ?? "Default",
-                    filteredGroup.Value.ShowOnTray,
-                      filteredGroup.Value.SortMode ?? "Manual",
-                    reorderedPaths);
+       JsonConfigHelper.GetDefaultConfigPath(),
+       groupId, filteredGroup.Value.GroupName, filteredGroup.Value.GroupHeader,
+       newIconPath, filteredGroup.Value.GroupCol,
+       filteredGroup.Value.ShowLabels,
+       filteredGroup.Value.LabelSize > 0 ? filteredGroup.Value.LabelSize : DEFAULT_LABEL_SIZE,
+       filteredGroup.Value.LabelPosition ?? DEFAULT_LABEL_POSITION,
+       filteredGroup.Value.HeaderPosition ?? "Top",
+       filteredGroup.Value.Layout ?? "Default",
+       filteredGroup.Value.ShowOnTray,
+       filteredGroup.Value.SortMode ?? "Manual",
+       reorderedPaths,
+     iconSize: filteredGroup.Value.IconSize, openDirectly: filteredGroup.Value.OpenDirectly);
 
                 string configPath = JsonConfigHelper.GetDefaultConfigPath();
                 _json = JsonConfigHelper.ReadJsonFromFile(configPath);
@@ -1380,7 +1778,6 @@ namespace AppGroup {
                 Debug.WriteLine($"Error updating JSON configuration: {ex.Message}");
             }
         }
-
         private async void GridView_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) {
             try {
                 if (_groups == null || string.IsNullOrEmpty(_groupFilter)) return;
@@ -1398,21 +1795,22 @@ namespace AppGroup {
 
                 string currentIcon = filteredGroup.Value.GroupIcon;
                 if (currentIcon.Contains("grid")) {
-                    await CreateGridIconFromReorder();
+                    await CreateGridIconFromReorder(_groupFilter, PopupItems);
                 }
                 else {
                     JsonConfigHelper.AddGroupToJson(
-                        JsonConfigHelper.GetDefaultConfigPath(),
-                        groupId, filteredGroup.Value.GroupName, filteredGroup.Value.GroupHeader,
-                        filteredGroup.Value.GroupIcon, filteredGroup.Value.GroupCol,
-                        filteredGroup.Value.ShowLabels,
-                        filteredGroup.Value.LabelSize > 0 ? filteredGroup.Value.LabelSize : DEFAULT_LABEL_SIZE,
-                        filteredGroup.Value.LabelPosition ?? DEFAULT_LABEL_POSITION,
-                        filteredGroup.Value.HeaderPosition ?? "Top",
-                        filteredGroup.Value.Layout ?? "Default",
-                          filteredGroup.Value.ShowOnTray,
-                            filteredGroup.Value.SortMode ?? "Manual",
-                        newPathOrder);
+      JsonConfigHelper.GetDefaultConfigPath(),
+      groupId, filteredGroup.Value.GroupName, filteredGroup.Value.GroupHeader,
+      filteredGroup.Value.GroupIcon, filteredGroup.Value.GroupCol,
+      filteredGroup.Value.ShowLabels,
+      filteredGroup.Value.LabelSize > 0 ? filteredGroup.Value.LabelSize : DEFAULT_LABEL_SIZE,
+      filteredGroup.Value.LabelPosition ?? DEFAULT_LABEL_POSITION,
+      filteredGroup.Value.HeaderPosition ?? "Top",
+      filteredGroup.Value.Layout ?? "Default",
+      filteredGroup.Value.ShowOnTray,
+      filteredGroup.Value.SortMode ?? "Manual",
+      newPathOrder,
+     iconSize: filteredGroup.Value.IconSize, openDirectly: filteredGroup.Value.OpenDirectly);
                 }
 
                 _json = File.ReadAllText(JsonConfigHelper.GetDefaultConfigPath());
@@ -1442,12 +1840,16 @@ namespace AppGroup {
             // launch as a regular app instead of opening the sub-popup. Read shortcut
             // comments here on the calling (UI) thread instead, before handing off to
             // Task.Run for the rest of the item-building work.
+            bool folderSupport = ExtensionManager.CanHandle("folder");
             var subgroupInfo = new Dictionary<string, (bool isSubgroup, string subgroupName)>();
+            var folderInfo = new Dictionary<string, string>();
             foreach (var path in pathsWithProperties.Keys) {
+                if (folderSupport && (Directory.Exists(path) || ShellPlaces.IsPlace(path))) { folderInfo[path] = path; continue; }
                 if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) continue;
                 try {
                     IWshShell shell = new WshShell();
                     IWshShortcut shortcut = (IWshShortcut)shell.CreateShortcut(path);
+                    // A shortcut to a folder is just a shortcut: it launches, it does not open the folder popup.
                     string comment = shortcut.Description;
                     if (!string.IsNullOrEmpty(comment) &&
                         comment.EndsWith("- AppGroup Shortcut", StringComparison.OrdinalIgnoreCase)) {
@@ -1482,7 +1884,7 @@ namespace AppGroup {
                         popupItem.IsSubgroup = info.isSubgroup;
                         popupItem.SubgroupName = info.subgroupName;
                     }
-
+                    if (folderInfo.TryGetValue(path, out var fp)) { popupItem.IsFolder = true; popupItem.FolderPath = fp; }
                     result.Add(popupItem);
                 }
                 if (_sortMode == "Alphabetical")
@@ -1538,7 +1940,7 @@ namespace AppGroup {
             //    });
 
             var loadToken = _iconLoadCts.Token;
-        var placeholder = GetOrCreatePlaceholder();
+            var placeholder = GetOrCreatePlaceholder();
 
             foreach (var item in items) {
                 if (loadToken.IsCancellationRequested) break;
@@ -1553,48 +1955,48 @@ namespace AppGroup {
             }
 
 
-int revealThreshold = Math.Max(1, Math.Min(total, (int)Math.Ceiling(total * 2.6)));
+            int revealThreshold = Math.Max(1, Math.Min(total, (int)Math.Ceiling(total * 2.6)));
 
 
 
 
-int loadedCount = 0;
-bool revealed = false;
-var revealLock = new object();
+            int loadedCount = 0;
+            bool revealed = false;
+            var revealLock = new object();
 
-void OnIconLoaded() {
+            void OnIconLoaded() {
 
-    int count = Interlocked.Increment(ref loadedCount);
-    if (!revealed && count >= revealThreshold) {
-        bool shouldReveal = false;
-        lock (revealLock) {
-            if (!revealed) { revealed = true; shouldReveal = true; }
+                int count = Interlocked.Increment(ref loadedCount);
+                if (!revealed && count >= revealThreshold) {
+                    bool shouldReveal = false;
+                    lock (revealLock) {
+                        if (!revealed) { revealed = true; shouldReveal = true; }
+                    }
+                    if (shouldReveal) {
+                        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, async () => {
+                            if (loadToken.IsCancellationRequested) return;
+                            var settings = await SettingsHelper.LoadSettingsAsync();
+                            if (settings.EnableContentSlideAnimation)
+                                TriggerContentAnimation();
+                            else
+                                GridPanel.Opacity = 1;
+
+                        });
+                    }
+                }
+            }
+
+            var iconTasks = items
+                .Where(_ => !loadToken.IsCancellationRequested)
+                .Select(async item => {
+                    await LoadIconAsync(item, item.Path, loadToken);
+                    OnIconLoaded();
+                })
+                .ToList();
+
+            _ = Task.WhenAll(iconTasks);
         }
-        if (shouldReveal) {
-            DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, async () => {
-                if (loadToken.IsCancellationRequested) return;
-                var settings = await SettingsHelper.LoadSettingsAsync();
-                if (settings.EnableContentSlideAnimation)
-                    TriggerContentAnimation();
-                else
-                    GridPanel.Opacity = 1;
 
-            });
-        }
-    }
-}
-
-var iconTasks = items
-    .Where(_ => !loadToken.IsCancellationRequested)
-    .Select(async item => {
-        await LoadIconAsync(item, item.Path, loadToken);
-        OnIconLoaded();
-    })
-    .ToList();
-
-_ = Task.WhenAll(iconTasks);
-        }
-        
         private async Task LoadIconAsync(PopupItem item, string path, CancellationToken token) {
             await _iconLoadSemaphore.WaitAsync(token).ConfigureAwait(false);
             try {
@@ -1606,7 +2008,9 @@ _ = Task.WhenAll(iconTasks);
                 if (customIcon != null && File.Exists(customIcon)) {
                     iconPath = customIcon;
                 }
-               
+                else if (item.IsFolder) {
+                    iconPath = await IconCache.GetFolderIconPathAsync(item.FolderPath).ConfigureAwait(false);
+                }
                 else {
                     iconPath = Path.GetExtension(path).Equals(".url", StringComparison.OrdinalIgnoreCase)
                         ? await IconHelper.GetUrlFileIconAsync(path).ConfigureAwait(false)
@@ -1632,8 +2036,8 @@ _ = Task.WhenAll(iconTasks);
                         stream.Seek(0);
 
                         var bmp = new BitmapImage();
-                        bmp.DecodePixelWidth = ICON_SIZE;   // decode at display size — saves memory
-                        bmp.DecodePixelHeight = ICON_SIZE;
+                        bmp.DecodePixelWidth = ICON_SIZE * 2;
+                        bmp.DecodePixelHeight = ICON_SIZE * 2;
                         await bmp.SetSourceAsync(stream);
 
                         if (!token.IsCancellationRequested)
@@ -1652,7 +2056,7 @@ _ = Task.WhenAll(iconTasks);
                 _iconLoadSemaphore.Release();
             }
         }
-       
+
 
         private System.Threading.Timer _focusTimer = null;
         private DateTime _lastSubPopupOpenTime = DateTime.MinValue;
@@ -1786,6 +2190,8 @@ _ = Task.WhenAll(iconTasks);
             System.Threading.Timer newTimer = null;
             newTimer = new System.Threading.Timer(_ => {
                 if (windowCts.IsCancellationRequested) { newTimer?.Dispose(); return; }
+                if (_folderOpening) return;
+                if (ExtensionManager.IsFlyoutOpen) return;
                 if ((DateTime.Now - _lastSubPopupOpenTime).TotalMilliseconds < 400) return;
 
                 IntPtr foreground = NativeMethods.GetForegroundWindow();
@@ -1794,10 +2200,15 @@ _ = Task.WhenAll(iconTasks);
                     DispatcherQueue.TryEnqueue(() => {
                         if (windowCts.IsCancellationRequested) return;
                         StopFocusTimer();
+                        ExtensionManager.CloseAll();
                         CloseAllChildrenRecursive(_openSubPopups);
                         _openSubPopups.Clear();
                         _isLoaded = false;
-
+                        _isPopupCurrentlyOpen = false;
+                        _lastHiddenAt = DateTime.Now;
+                        // Published like CloseAllPopups does, so OpenGroupAtCoreAsync waits for this close
+                        // instead of opening while the slide-down is still running.
+                        _closeTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                         var settings = SettingsHelper.GetCurrentSettings();
 
                         if (_wasLaunchedFromTaskbar && settings.EnableWindowSlideAnimation) {
@@ -1805,6 +2216,7 @@ _ = Task.WhenAll(iconTasks);
                                 DispatcherQueue.TryEnqueue(() => {
                                     HideAndResetSize();
                                     NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
+                                    _closeTcs?.TrySetResult(true);
                                 });
                             });
                         }
@@ -1814,22 +2226,29 @@ _ = Task.WhenAll(iconTasks);
                             var offscreen = GetOffscreenSize();
                             _windowHelper.SetSize(offscreen.Width, offscreen.Height);
                             NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
+                            _closeTcs?.TrySetResult(true);
                         }
                     });
+                }
+                else if (ExtensionManager.HasWindow) {
+                    DispatcherQueue.TryEnqueue(ExtensionManager.Tick);
+
                 }
             }, null, 50, 50);
 
             Interlocked.Exchange(ref _focusTimer, newTimer);
         }
-
         private bool IsAnywhereInChain(IntPtr hwnd) {
             if (this.GetWindowHandle() == hwnd) return true;
+            if (ExtensionManager.ContainsWindow(hwnd)) return true;
             foreach (var sub in _openSubPopups.Values)
                 if (sub.IsAnywhereInChain(hwnd)) return true;
             return false;
         }
 
         private void CloseAllChildrenRecursive(Dictionary<string, PopupWindow> subs) {
+            SetExtItem(null);
+            ExtensionManager.CloseAll();
             foreach (var sub in subs.Values.ToList()) {
                 CloseAllChildrenRecursive(sub._openSubPopups);
                 sub._openSubPopups.Clear();
@@ -1847,41 +2266,242 @@ _ = Task.WhenAll(iconTasks);
             var t = Interlocked.Exchange(ref _focusTimer, null);
             t?.Dispose();
         }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool ClientToScreen(IntPtr hWnd, ref NativeMethods.POINT p);
+
+        // Screen rectangle (physical pixels) of an item's cell in this popup; empty when it can't be found.
+        private RectInt32 GetItemScreenRect(PopupItem item) {
+            try {
+                if (item == null || _gridView == null) return default;
+                if (_gridView.ContainerFromItem(item) is not FrameworkElement fe || fe.XamlRoot == null) return default;
+                var tl = fe.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0));
+                double s = fe.XamlRoot.RasterizationScale;
+                var origin = new NativeMethods.POINT();                       // client area origin on screen
+                if (!ClientToScreen(this.GetWindowHandle(), ref origin)) return default;
+                return new RectInt32(origin.X + (int)Math.Round(tl.X * s), origin.Y + (int)Math.Round(tl.Y * s),
+                                     (int)Math.Round(fe.ActualWidth * s), (int)Math.Round(fe.ActualHeight * s));
+            }
+            catch { return default; }
+        }
+        private async void OpenNestedGroup(PopupItem item) {
+            var click = _lastClickPos;
+            if (!ExtensionManager.CanHandle("group")) {
+                CloseAllPopups();
+                TryLaunchApp(item.Path, item.Args);
+                return;
+            }
+            var theme = (Content as FrameworkElement)?.RequestedTheme ?? ElementTheme.Default;
+
+            SetExtItem(item);                                   // NEW: keep this item highlighted
+            UpdateLastOpenTime();
+            StopFocusTimer();
+            StartFocusTimer();
+
+            string json = await BuildNestedPayloadAsync(item.SubgroupName);
+            bool shown = await ExtensionManager.ShowAsync(new ShowRequest {
+                Kind = "group",
+                Json = json,
+                Target = item.SubgroupName,
+                X = click.X,
+                Y = click.Y,
+                Anchor = GetItemScreenRect(item)          // NEW: the clicked icon, so the popup opens above it
+            }, theme);
+
+            if (!shown) {
+                SetExtItem(null);                               // NEW
+                CloseAllPopups();
+                TryLaunchApp(item.Path, item.Args);
+                return;
+            }
+
+            if (!_isPopupCurrentlyOpen) { ExtensionManager.CloseAll(); SetExtItem(null); }   // CHANGED
+            else UpdateLastOpenTime();
+        }
+        private void OnNestedAction(string action, string path, string args) {
+            switch (action) {
+                case "launch": CloseAllPopups(); TryLaunchApp(path, args); break;   // left click
+                case "open": TryLaunchApp(path, args); break;                       // menu
+                case "admin": TryRunAsAdmin(path, args); break;
+                case "location": OpenFileLocation(path); break;
+                case "folder": OpenFolderPopup(path); break;
+                case "edit": {
+                        try {
+                            int id = JsonConfigHelper.FindKeyByGroupName(path);   // reads groups.json, works with the popup closed
+                            new EditGroupHelper("Edit Group", id).Activate();
+                        }
+                        catch (Exception ex) { Debug.WriteLine($"edit '{path}': {ex.Message}"); }
+                        break;
+                    }
+                case "launchall": _ = JsonConfigHelper.LaunchAll(path); break;
+                case "reorder": _ = SaveNestedOrderAsync(path, args.Split('\n', StringSplitOptions.RemoveEmptyEntries)); break;
+            }
+        }
+
+        private string GetNestedAccent() {
+            var s = SettingsHelper.GetCurrentSettings();
+            if ((s?.PopupTheme ?? "WindowsMode") == "WindowsMode" && s != null && s.PopupAccentBackground &&
+                IsAccentColorOnStartTaskbarEnabled() &&
+                Application.Current.Resources.TryGetValue("SystemAccentColorDark2", out object o) && o is Windows.UI.Color c)
+                return $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
+            return null;
+        }
+
+        private static async Task<string> ResolveNestedIconAsync(string kind, string target, string path, string custom) {
+            await _iconLoadSemaphore.WaitAsync();
+            try {
+                if (!string.IsNullOrWhiteSpace(custom) && File.Exists(custom)) return custom;
+                if (kind == "folder") return await IconCache.GetFolderIconPathAsync(target);
+                return Path.GetExtension(path).Equals(".url", StringComparison.OrdinalIgnoreCase)
+                    ? await IconHelper.GetUrlFileIconAsync(path)
+                    : await IconCache.GetIconPathAsync(path);
+            }
+            catch { return null; }
+            finally { _iconLoadSemaphore.Release(); }
+        }
+
+        // One JSON with the opened group plus every group reachable from it (visited-set = cycle safe).
+        private async Task<string> BuildNestedPayloadAsync(string rootName) {
+            string configPath = JsonConfigHelper.GetDefaultConfigPath();
+            _groups = await Task.Run(() => JsonSerializer.Deserialize<Dictionary<string, GroupData>>(
+                JsonConfigHelper.ReadJsonFromFile(configPath), JsonOptions));
+            var settings = await SettingsHelper.LoadSettingsAsync();
+            bool folderSupport = ExtensionManager.CanHandle("folder");
+
+            var built = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            var queue = new Queue<string>();
+            queue.Enqueue(rootName);
+
+            while (queue.Count > 0) {
+                string name = queue.Dequeue();
+                if (built.ContainsKey(name)) continue;
+                var group = _groups?.Values.FirstOrDefault(g => g.GroupName.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (group == null) continue;
+
+                var rows = new List<(string FilePath, PathData Data, string Kind, string Target, string Tooltip)>();
+                foreach (var kv in group.Path ?? new Dictionary<string, PathData>()) {
+                    string kind = "app", target = kv.Key;
+                    if (folderSupport && (Directory.Exists(kv.Key) || ShellPlaces.IsPlace(kv.Key))) kind = "folder";
+                    else if (kv.Key.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) {
+                        try {   // COM: stay on the UI thread, as in LoadGridItems
+                            var sc = (IWshShortcut)new WshShell().CreateShortcut(kv.Key);
+                            string comment = sc.Description;
+                            if (!string.IsNullOrEmpty(comment) &&
+                                comment.EndsWith("- AppGroup Shortcut", StringComparison.OrdinalIgnoreCase)) {
+                                kind = "group"; target = comment.Replace("- AppGroup Shortcut", "").Trim();
+                                queue.Enqueue(target);
+                            }
+                        }
+                        catch (Exception ex) { Debug.WriteLine($"Nested shortcut read: {ex.Message}"); }
+                    }
+                    string tip = !string.IsNullOrEmpty(kv.Value.Tooltip) ? kv.Value.Tooltip : GetDisplayNameBackground(kv.Key);
+                    rows.Add((kv.Key, kv.Value, kind, target, tip));
+                }
+                if (group.SortMode == "Alphabetical")
+                    rows = rows.OrderBy(r => r.Tooltip, StringComparer.OrdinalIgnoreCase).ToList();
+
+                var items = await Task.WhenAll(rows.Select(async r => new {
+                    path = r.FilePath,
+                    tooltip = r.Tooltip,
+                    args = r.Data.Args ?? "",
+                    kind = r.Kind,
+                    target = r.Target,
+                    iconPath = await ResolveNestedIconAsync(r.Kind, r.Target, r.FilePath, r.Data.Icon)
+                }));
+
+                built[group.GroupName] = new {
+                    name = group.GroupName,
+                    showHeader = group.GroupHeader,
+                    columns = group.GroupCol,
+                    showLabels = group.ShowLabels,
+                    labelSize = group.LabelSize > 0 ? group.LabelSize : DEFAULT_LABEL_SIZE,
+                    labelPosition = group.LabelPosition ?? DEFAULT_LABEL_POSITION,
+                    headerPosition = group.HeaderPosition ?? "Top",
+                    layout = group.Layout ?? "Default",
+                    iconSize = group.IconSize ?? "Normal",
+                    canReorder = group.SortMode != "Alphabetical",
+                    items
+                };
+            }
+
+            return JsonSerializer.Serialize(new {
+                groups = built,
+                root = _groupFilter,                 // the main group this chain was opened from
+                contentSlide = settings.EnableContentSlideAnimation,
+                launchAll = settings.EnableLaunchAll,
+                accent = GetNestedAccent(),
+                main = new { iconSize = _iconSizeName, showLabels = _showLabels, labelSize = _labelSize, labelPosition = _labelPosition }
+            });
+        }
+        private static Style _gridItemStyle;
+        private static Style GetGridItemStyle() {
+            if (_gridItemStyle != null) return _gridItemStyle;
+            var style = new Style(typeof(GridViewItem));
+            if (Application.Current.Resources.TryGetValue("DefaultGridViewItemStyle", out object o) && o is Style basedOn)
+                style.BasedOn = basedOn;
+            style.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 0.0));
+            style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0.0));
+            return _gridItemStyle = style;
+        }
+
+        private async Task SaveNestedOrderAsync(string groupName, string[] orderedPaths) {
+            try {
+                var match = _groups?.FirstOrDefault(g => g.Value.GroupName.Equals(groupName, StringComparison.OrdinalIgnoreCase));
+                if (match?.Key == null || !int.TryParse(match.Value.Key, out int groupId)) return;
+                var g = match.Value.Value;
+
+                var items = orderedPaths.Where(p => g.Path.ContainsKey(p)).Select(p => {
+                    var d = g.Path[p];
+                    return new PopupItem {
+                        Path = p,
+                        Name = Path.GetFileNameWithoutExtension(p),
+                        ToolTip = !string.IsNullOrEmpty(d.Tooltip) ? d.Tooltip : GetDisplayNameBackground(p),
+                        Args = d.Args ?? "",
+                        CustomIconPath = string.IsNullOrEmpty(d.Icon) ? null : d.Icon
+                    };
+                }).ToList();
+
+                if (g.GroupIcon.Contains("grid")) {
+                    await CreateGridIconFromReorder(groupName, items);
+                }
+                else {
+                    var order = items.ToDictionary(i => i.Path, i => (i.ToolTip, i.Args, i.CustomIconPath ?? ""));
+                    JsonConfigHelper.AddGroupToJson(
+      JsonConfigHelper.GetDefaultConfigPath(), groupId, g.GroupName, g.GroupHeader, g.GroupIcon, g.GroupCol,
+      g.ShowLabels, g.LabelSize > 0 ? g.LabelSize : DEFAULT_LABEL_SIZE,
+      g.LabelPosition ?? DEFAULT_LABEL_POSITION, g.HeaderPosition ?? "Top", g.Layout ?? "Default",
+    g.ShowOnTray, g.SortMode ?? "Manual", order, iconSize: g.IconSize, openDirectly: g.OpenDirectly);
+                }
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"SaveNestedOrderAsync: {ex.Message}");
+                ShowErrorDialog($"Failed to save new item order: {ex.Message}");
+            }
+        }
         private void GridView_ItemClick(object sender, ItemClickEventArgs e) {
             if (e.ClickedItem is PopupItem popupItem) {
-                if (popupItem.IsSubgroup) {
-                    OpenSubPopup(popupItem.SubgroupName);
+                if ((popupItem.IsSubgroup || popupItem.IsFolder) && ClosedByThisClick(popupItem)) return;
+                if (popupItem.IsSubgroup && ExtensionManager.CanHandle("group")) {
+                    OpenNestedGroup(popupItem);
                 }
-              
+                else if (popupItem.IsFolder) {
+                    OpenFolderPopup(popupItem.FolderPath, from: popupItem);  
+                }
                 else {
                     var root = this;
                     while (root._parentPopup != null) root = root._parentPopup;
 
                     string capturedPath = popupItem.Path;
                     string capturedArgs = popupItem.Args;
+                    var info = new ItemInfo(popupItem.Path, popupItem.Args, popupItem.Name, popupItem.IsFolder,
+                        popupItem.IsSubgroup, popupItem.SubgroupName, _groupFilter);
 
-                    root.DispatcherQueue.TryEnqueue(async () => {
-                        root.StopFocusTimer();
-                        CloseAllChildrenRecursive(root._openSubPopups);
-                        root._openSubPopups.Clear();
-                        root._isLoaded = false;
-                        _isPopupCurrentlyOpen = false;
-                        _lastHiddenAt = DateTime.Now;
-                        var settings = await SettingsHelper.LoadSettingsAsync();
-                        if (root._wasLaunchedFromTaskbar && settings.EnableWindowSlideAnimation) {
-                            root.AnimateWindowSlideDown(root.GetWindowHandle(), () => {
-                                root.DispatcherQueue.TryEnqueue(() => {
-                                    root.HideAndResetSize();
-                                    NativeMethods.PositionWindowOffScreen(root.GetWindowHandle());
-                                });
-                            });
-                        }
-                        else {
-                            root.Hide();
-                            NativeMethods.PositionWindowOffScreen(root.GetWindowHandle());
-                        }
-
-                        TryLaunchApp(capturedPath, capturedArgs);
+                    root.DispatcherQueue.TryEnqueue(() => {
+                        root.CloseAllPopups();
+                        bool handled = ExtensionManager.TryHandleItemClick(ClickTarget, info);
+                        Debug.WriteLine($"ItemClick '{info.Path}' handled={handled}");
+                        if (!handled)
+                            TryLaunchApp(capturedPath, capturedArgs);
                     });
 
                     if (_parentPopup != null) this.Hide();
@@ -1889,176 +2509,190 @@ _ = Task.WhenAll(iconTasks);
             }
         }
 
+        private static PopupWindow RootHost;
+        private static bool _folderOpening;
+        // Appearance the folder extension can follow ("Follow main popup"): the group opened directly, else the popup chain's root.
+        private static string BuildAppearanceJson(PopupWindow root, GroupData group) {
+            // Not opened directly: the group the root popup shows (all of its customization), if there is one
+            if (group == null && root._groups != null && !string.IsNullOrEmpty(root._groupFilter))
+                group = root._groups.Values.FirstOrDefault(g => g.GroupName.Equals(root._groupFilter, StringComparison.OrdinalIgnoreCase));
+
+            var main = group != null
+                ? new {
+                    iconSize = group.IconSize ?? "Normal",
+                    showLabels = group.ShowLabels,
+                    labelSize = group.LabelSize > 0 ? group.LabelSize : DEFAULT_LABEL_SIZE,
+                    labelPosition = group.LabelPosition ?? DEFAULT_LABEL_POSITION,
+                    columns = group.GroupCol,
+                    showHeader = group.GroupHeader,
+                    headerPosition = group.HeaderPosition ?? "Top",
+                    layout = group.Layout ?? "Default"
+                }
+                : new {
+                    iconSize = root._iconSizeName,
+                    showLabels = root._showLabels,
+                    labelSize = root._labelSize,
+                    labelPosition = root._labelPosition,
+                    columns = root._currentColumns,
+                    showHeader = false,
+                    headerPosition = "Top",
+                    layout = "Default"
+                };
+            return JsonSerializer.Serialize(new { main, root = group?.GroupName });   // root: the main group this chain was opened from (null on Home)
+        }
+
+        private async void OpenFolderPopup(string path, NativeMethods.POINT? at = null, GroupData group = null, PopupItem from = null) {   // CHANGED: added "from"
+            var root = this;
+            while (root._parentPopup != null) root = root._parentPopup;
+            RootHost = root;
+
+            if (!ExtensionManager.CanHandle("folder")) {
+                if (at.HasValue) _isPopupCurrentlyOpen = false;
+                TryLaunchApp(path, "");
+                return;
+            }
+            var theme = (root.Content as FrameworkElement)?.RequestedTheme ?? ElementTheme.Default;
+            string json = BuildAppearanceJson(root, group);
+
+            RectInt32 anchor; PointInt32 cur;
+            if (at.HasValue) {
+                anchor = new RectInt32(at.Value.X, at.Value.Y, 1, 1);
+                cur = new PointInt32(at.Value.X, at.Value.Y);
+            }
+            else {
+                NativeMethods.GetWindowRect(this.GetWindowHandle(), out var r);
+                anchor = new RectInt32(r.left, r.top, r.right - r.left, r.bottom - r.top);
+                cur = new PointInt32(_lastClickPos.X, _lastClickPos.Y);
+            }
+
+            if (from != null) SetExtItem(from);                 // NEW: keep the clicked folder item highlighted
+
+            _folderOpening = true;
+            try {
+                UpdateLastOpenTime();
+                root.StopFocusTimer();
+                root.StartFocusTimer();
+
+                bool shown = at.HasValue
+                    ? await ExtensionManager.ShowAsync(new ShowRequest {
+                        Kind = "folder",
+                        Json = json,
+                        Target = path,
+                        X = at.Value.X,
+                        Y = at.Value.Y,
+                        Place = h => NativeMethods.PositionWindowAboveTaskbar(h, show: false, cursorOverride: at)
+                    }, theme)
+                    : await ExtensionManager.ShowAsync(new ShowRequest {
+                        Kind = "folder",
+                        Json = json,
+                        Target = path,
+                        Anchor = anchor,
+                        X = cur.X,
+                        Y = cur.Y
+                    }, theme);
+
+                if (!shown) {
+                    SetExtItem(null);                           // NEW
+                    if (at.HasValue) _isPopupCurrentlyOpen = false;
+                    TryLaunchApp(path, "");
+                    return;
+                }
+
+                if (!_isPopupCurrentlyOpen) { ExtensionManager.CloseAll(); SetExtItem(null); }   // CHANGED
+                else UpdateLastOpenTime();
+            }
+            finally {
+                _folderOpening = false;
+            }
+        }
+        internal async void CloseAllPopups() {
+            SetExtItem(null);
+            _closeTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Debug.WriteLine($"[Close] wasFromTaskbar={_wasLaunchedFromTaskbar}");
+            StopFocusTimer();
+            ExtensionManager.CloseAll();
+            CloseAllChildrenRecursive(_openSubPopups);
+            _openSubPopups.Clear();
+            _isLoaded = false;
+            _isPopupCurrentlyOpen = false;
+            _lastHiddenAt = DateTime.Now;
+
+            var settings = await SettingsHelper.LoadSettingsAsync();
+            if (_wasLaunchedFromTaskbar && settings.EnableWindowSlideAnimation) {
+                AnimateWindowSlideDown(this.GetWindowHandle(), () => {
+                    DispatcherQueue.TryEnqueue(() => {
+                        HideAndResetSize();
+                        NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
+                        _closeTcs?.TrySetResult(true);
+                    });
+                });
+            }
+            else {
+                HideAndResetSize();
+                NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
+                _closeTcs?.TrySetResult(true);
+            }
+        }
+        //private void GridView_ItemClick(object sender, ItemClickEventArgs e) {
+        //    if (e.ClickedItem is PopupItem popupItem) {
+        //        if (popupItem.IsSubgroup) {
+        //            OpenSubPopup(popupItem.SubgroupName);
+        //        }
+
+        //        else {
+        //            var root = this;
+        //            while (root._parentPopup != null) root = root._parentPopup;
+
+        //            string capturedPath = popupItem.Path;
+        //            string capturedArgs = popupItem.Args;
+
+        //            root.DispatcherQueue.TryEnqueue(async () => {
+        //                root.StopFocusTimer();
+        //                CloseAllChildrenRecursive(root._openSubPopups);
+        //                root._openSubPopups.Clear();
+        //                root._isLoaded = false;
+        //                _isPopupCurrentlyOpen = false;
+        //                _lastHiddenAt = DateTime.Now;
+        //                var settings = await SettingsHelper.LoadSettingsAsync();
+        //                if (root._wasLaunchedFromTaskbar && settings.EnableWindowSlideAnimation) {
+        //                    root.AnimateWindowSlideDown(root.GetWindowHandle(), () => {
+        //                        root.DispatcherQueue.TryEnqueue(() => {
+        //                            root.HideAndResetSize();
+        //                            NativeMethods.PositionWindowOffScreen(root.GetWindowHandle());
+        //                        });
+        //                    });
+        //                }
+        //                else {
+        //                    root.Hide();
+        //                    NativeMethods.PositionWindowOffScreen(root.GetWindowHandle());
+        //                }
+
+        //                TryLaunchApp(capturedPath, capturedArgs);
+        //            });
+
+        //            if (_parentPopup != null) this.Hide();
+        //        }
+        //    }
+        //}
+
         private async void GridView_RightTapped(object sender, RightTappedRoutedEventArgs e) {
             var item = (e.OriginalSource as FrameworkElement)?.DataContext as PopupItem;
-            if (item != null) {
-                MenuFlyout flyout = await CreateItemFlyoutAsync();
-                flyout.ShowAt(_gridView, e.GetPosition(_gridView));
-                _clickedItem = item;
-            }
+            if (item != null) await ShowItemMenuAsync(item, e);
+           
         }
 
         private bool _isLoaded = false;
         private bool _isCardLayout;
 
-        //private async void Window_Activated(object sender, WindowActivatedEventArgs e) {
-        //    if (e.WindowActivationState == WindowActivationState.Deactivated) {
-        //        if (_parentPopup != null) return;
-        //        if (_focusTimer != null) return;
-        //        if (_isClosing) return;
-
-        //        _isClosing = true;
-
-        //        bool wasLoaded = _isLoaded;
-        //        if (!_isFlyoutOpen)
-        //            _isLoaded = false;
-        //        CleanupUISettings();
-
-        //        if (_hasBeenLoaded && !string.IsNullOrEmpty(_groupFilter) && wasLoaded) {
-        //            var settings = await SettingsHelper.LoadSettingsAsync();
-
-        //            void DoCleanup() {
-
-        //                StopEntranceStoryboard();
-        //                _wasLaunchedFromTaskbar = false;
-        //                this.Hide();
-        //                var offscreen = GetOffscreenSize();
-        //                _windowHelper.IsAlwaysOnTop = false;
-
-        //                _windowHelper.SetSize(offscreen.Width, offscreen.Height);
-        //                NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
-
-
-
-        //                if (_parentPopup == null) {
-        //                    _isPopupCurrentlyOpen = false;
-        //                    _lastHiddenAt = DateTime.Now;
-        //                }
-        //                try {
-        //                    UnsubscribeGridViewHandlers();
-        //                    _iconLoadCts.Cancel();
-
-        //                    foreach (var item in PopupItems) {
-        //                        if (item.Icon != null) {
-        //                            item.Icon.UriSource = null;
-        //                            item.Icon = null;
-        //                        }
-        //                    }
-        //                    PopupItems.Clear();
-        //                    GridPanel.Children.Clear();
-        //                    Header.Visibility = Visibility.Collapsed;
-        //                    HeaderText.Text = "";
-        //                    _anyGroupDisplayed = false;
-
-        //                    foreach (var task in _backgroundTasks.ToList())
-        //                        if (task.IsCompleted) { task.Dispose(); _backgroundTasks.Remove(task); }
-
-        //                    _groups = null;
-        //                    _json = "";
-        //                    _clickedItem = null;
-        //                    _gridView = null;
-        //                }
-        //                catch (Exception ex) {
-        //                    Debug.WriteLine($"UI cleanup error: {ex.Message}");
-        //                }
-        //                finally {
-        //                    _isClosing = false;
-        //                }
-        //            }
-
-        //            this.DispatcherQueue.TryEnqueue(() => {
-        //                if (_wasLaunchedFromTaskbar && settings.EnableWindowSlideAnimation) {
-        //                    AnimateWindowSlideDown(this.GetWindowHandle(), () => {
-        //                        DispatcherQueue.TryEnqueue(DoCleanup);
-        //                    });
-        //                }
-        //                else {
-        //                    DoCleanup();
-        //                }
-        //            });
-
-        //            if (settings.UseGrayscaleIcon) {
-        //                var task = Task.Run(async () => {
-        //                    try {
-        //                        await TaskbarManager.UpdateTaskbarShortcutIcon(_groupFilter, iconGroup);
-        //                        if (!string.IsNullOrEmpty(_iconWithBackgroundPath)) {
-        //                            IconHelper.RemoveBackgroundIcon(_iconWithBackgroundPath);
-        //                            _iconWithBackgroundPath = null;
-        //                        }
-        //                    }
-        //                    catch (Exception ex) {
-        //                        Debug.WriteLine($"Background cleanup error: {ex.Message}");
-        //                    }
-        //                });
-        //                _backgroundTasks.Add(task);
-        //            }
-
-        //            _ = Task.Run(() => GC.Collect(0, GCCollectionMode.Optimized));
-        //        }
-        //        else {
-        //            _isClosing = false;
-        //        }
-        //    }
-        //    else if (e.WindowActivationState == WindowActivationState.CodeActivated ||
-        //             e.WindowActivationState == WindowActivationState.PointerActivated) {
-        //    MainGrid.UpdateLayout();
-
-        //        if (_isClosing) return;
-
-        //        if (!_isLoaded && !_isFlyoutOpen) {
-        //            await LoadConfiguration();
-        //            _isLoaded = true;
-        //            _hasBeenLoaded = true;
-        //        }
-
-        //        if (useFileMode) {
-        //            if (_cachedAppFolderPath == null) {
-        //                string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        //                _cachedAppFolderPath = Path.Combine(appDataPath, "AppGroup");
-        //                _cachedLastOpenPath = Path.Combine(_cachedAppFolderPath, "lastOpen");
-        //            }
-        //            try {
-        //                if (File.Exists(_cachedLastOpenPath)) {
-        //                    string fileGroupFilter = File.ReadAllText(_cachedLastOpenPath).Trim();
-        //                    if (!string.IsNullOrEmpty(fileGroupFilter))
-        //                        _groupFilter = fileGroupFilter;
-        //                }
-        //            }
-        //            catch (Exception ex) {
-        //                Debug.WriteLine($"Error reading group name from file: {ex.Message}");
-        //            }
-        //        }
-
-        //        if (!_isUISettingsSubscribed) {
-        //            _uiSettings ??= new UISettings();
-        //            _uiSettings.ColorValuesChanged += UiSettings_ColorValuesChanged;
-        //            _isUISettingsSubscribed = true;
-        //        }
-
-        //        UpdateMainGridBackground(_uiSettings);
-
-        //        if (_openSubPopups.Count > 0 &&
-        //            (DateTime.Now - _lastSubPopupOpenTime).TotalMilliseconds > 400) {
-        //            CloseAllChildrenRecursive(_openSubPopups);
-        //            _openSubPopups.Clear();
-        //        }
-
-        //        _ = this.DispatcherQueue.TryEnqueue(() => {
-        //            _ = Task.Run(async () => {
-        //                try { await UpdateTaskbarIcon(_groupFilter); }
-        //                catch (Exception ex) { Debug.WriteLine($"Background taskbar update error: {ex.Message}"); }
-        //            });
-        //        });
-        //    }
-        //}
-
+    
         private async void Window_Activated(object sender, WindowActivatedEventArgs e) {
             if (e.WindowActivationState == WindowActivationState.Deactivated) {
+                Trace("deactivated");
                 if (_parentPopup != null) return;
                 if (_focusTimer != null) return;
                 if (_isClosing) return;
-
-                _isClosing = true;
+                if (!this.AppWindow.IsVisible) return;
+                 _isClosing = true;
 
                 bool wasLoaded = _isLoaded;
                 if (!_isFlyoutOpen)
@@ -2154,11 +2788,12 @@ _ = Task.WhenAll(iconTasks);
             }
             else if (e.WindowActivationState == WindowActivationState.CodeActivated ||
                      e.WindowActivationState == WindowActivationState.PointerActivated) {
+                HideFromSwitchers();
                 MainGrid.UpdateLayout();
 
                 if (_isClosing) return;
 
-                if (!_isLoaded && !_isFlyoutOpen) {
+                if (!_isLoaded && !_isFlyoutOpen && _isLoadingConfig == 0) {
                     await LoadConfiguration();
                     _isLoaded = true;
                     _hasBeenLoaded = true;
@@ -2190,8 +2825,8 @@ _ = Task.WhenAll(iconTasks);
 
                 UpdateMainGridBackground(_uiSettings);
 
-                if (_openSubPopups.Count > 0 &&
-                    (DateTime.Now - _lastSubPopupOpenTime).TotalMilliseconds > 400) {
+                if ((_openSubPopups.Count > 0 || ExtensionManager.HasWindow) &&
+      (DateTime.Now - _lastSubPopupOpenTime).TotalMilliseconds > 400) {
                     CloseAllChildrenRecursive(_openSubPopups);
                     _openSubPopups.Clear();
                 }
@@ -2240,6 +2875,7 @@ _ = Task.WhenAll(iconTasks);
                     WorkingDirectory = (!string.IsNullOrEmpty(workingDirectory) && Directory.Exists(workingDirectory) ? workingDirectory : null)
                 };
                 System.Diagnostics.Process.Start(psi)?.Close();
+
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Failed to launch {path}: {ex.Message}");
@@ -2407,6 +3043,8 @@ _ = Task.WhenAll(iconTasks);
             }
             return Path.GetFileNameWithoutExtension(filePath);
         }
+
+
 
         private Tuple<float, int, int> GetDisplayInformation(NativeMethods.POINT? targetPoint = null) {
             IntPtr monitor = targetPoint.HasValue

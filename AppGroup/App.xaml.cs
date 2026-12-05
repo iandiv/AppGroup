@@ -1,6 +1,4 @@
-﻿
-
-using Microsoft.UI.Windowing;
+﻿using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using System;
 using System.Diagnostics;
@@ -19,17 +17,20 @@ namespace AppGroup {
     public partial class App : Application {
         private MainWindow? m_window;
         private PopupWindow? popupWindow;
-        private EditGroupWindow? editWindow;
 
         private nint hWnd;
         private bool useFileMode = false;
+        public static ElementTheme CurrentTheme { get; private set; } = ElementTheme.Default;
 
+        public static ElementTheme ThemeFromSetting(string? value) => value switch {
+            "Light" => ElementTheme.Light,
+            "Dark" => ElementTheme.Dark,
+            _ => ElementTheme.Default
+        };
         public App() {
             try {
-
-                //_ = InitializeSettingsAsync();
-
                 this.InitializeComponent();
+                ExtensionManager.InstallCrashGuards();
             }
             catch (Exception ex) {
                 System.Diagnostics.Debug.WriteLine($"App initialization failed: {ex.Message}");
@@ -64,8 +65,10 @@ namespace AppGroup {
                     CreateAllWindows();
                     _ = Task.Run(() => JsonConfigHelper.CleanupStartAppShortcuts());
                     InitializeSystemTray();
-                   await ApplySavedThemeAsync();
-                    return;
+                    await ApplySavedThemeAsync();
+                    ExtensionManager.Startup();
+                    StartPopupPreload();
+                    return; 
                 }
 
                 if (cmdArgs.Length > 1) {
@@ -76,17 +79,16 @@ namespace AppGroup {
                 _ = Task.Run(() => JsonConfigHelper.CleanupStartAppShortcuts());
                 InitializeSystemTray();
                 await ApplySavedThemeAsync();
+                ExtensionManager.Startup();   // after the theme is applied: the push reads App.CurrentTheme and the settings
                 if (cmdArgs.Length > 1) {
                     string command = cmdArgs[1];
 
                     if (command == "EditGroupWindow") {
                         ShowEditWindow();
-                        HideMainWindow();
                         HidePopupWindow();
                     }
                     else if (command != "LaunchAll") {
                         HideMainWindow();
-                        HideEditWindow();
 
                         // Wait for window to be fully initialized before showing
                         await Task.Delay(300);
@@ -95,29 +97,27 @@ namespace AppGroup {
                         IntPtr popupHWnd = popupWindow?.GetWindowHandle() ?? IntPtr.Zero;
                         if (popupHWnd != IntPtr.Zero) {
                             NativeMethods.SendString(popupHWnd, $"{command}|{Program.InitialClickPos.X},{Program.InitialClickPos.Y}");
-                            NativeMethods.ForceForegroundWindow(popupHWnd);
                         }
                     }
                 }
                 else {
                     HidePopupWindow();
-                    HideEditWindow();
                     ShowMainWindow();
+                    StartPopupPreload();
                 }
             }
             catch (Exception ex) {
                 System.Diagnostics.Debug.WriteLine($"OnLaunched failed: {ex.Message}");
+                try { ExtensionManager.Shutdown(); } catch { }
                 Environment.Exit(1);
             }
         }
         private async Task ApplySavedThemeAsync() {
             var settings = await SettingsHelper.LoadSettingsAsync();
-            var theme = settings.AppTheme switch {
-                "Light" => ElementTheme.Light,
-                "Dark" => ElementTheme.Dark,
-                _ => ElementTheme.Default
-            };
-            ApplyTheme(theme);
+
+            CurrentTheme = ThemeFromSetting(settings.AppTheme);
+
+            ApplyTheme(CurrentTheme);
         }
         //protected async override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args) {
         //    try {
@@ -202,7 +202,7 @@ namespace AppGroup {
                     System.Diagnostics.Debug.WriteLine($"Failed to bring window to front: {ex.Message}");
                 }
             }
-            else { 
+            else {
                 try {
                     if (hWnd != IntPtr.Zero) {
                         // FIRST: Position and show the window immediately
@@ -226,7 +226,7 @@ namespace AppGroup {
                 }
             }
         }
-       
+
         private void BringEditWindowToFront(IntPtr hWnd) {
             try {
                 if (hWnd != IntPtr.Zero) {
@@ -238,14 +238,42 @@ namespace AppGroup {
                 System.Diagnostics.Debug.WriteLine($"Failed to bring window to front: {ex.Message}");
             }
         }
+        // Called after the theme is applied and ExtensionManager.Startup() has run, so extensions the
+        // popup touches while preloading (badges, click handlers) see the real theme and the pushed groups.
+        private void StartPopupPreload() {
+            var popup = popupWindow;
+            if (popup == null) return;
+
+            _ = Task.Run(async () => {
+                await Task.Delay(300);   // let the rest of startup finish first
+                try {
+                    string lastOpenPath = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "AppGroup", "lastOpen");
+                    string lastGroup = File.Exists(lastOpenPath) ? File.ReadAllText(lastOpenPath).Trim() : "";
+                    if (string.IsNullOrEmpty(lastGroup)) return;
+
+                    popup.DispatcherQueue.TryEnqueue(async () => {
+                        try {
+                            popup._groupFilter = lastGroup;
+                            await popup.PreloadLastGroupAsync();
+                        }
+                        catch (Exception ex) { Debug.WriteLine($"Preload error: {ex.Message}"); }
+                    });
+                }
+                catch (Exception ex) {
+                    Debug.WriteLine($"Preload error: {ex.Message}");
+                }
+            });
+        }
 
         private void CreateAllWindows() {
             try {
 
+                ExtensionManager.CleanupPending();
+                ExtensionManager.Discover();
+                ExtensionManager.Prepare();
 
-
-                editWindow = new EditGroupWindow(-1);
-                editWindow.InitializeComponent();
 
                 // Create MainWindow
                 m_window = new MainWindow();
@@ -286,10 +314,6 @@ namespace AppGroup {
 
                 //NativeMethods.ShowWindow(popupWindow.GetWindowHandle(), NativeMethods.SW_HIDE);
 
-                IntPtr editHWnd = WindowNative.GetWindowHandle(editWindow);
-                if (editHWnd != IntPtr.Zero) {
-                    NativeMethods.ShowWindow(editHWnd, NativeMethods.SW_HIDE);
-                }
 
             }
             catch (Exception ex) {
@@ -308,7 +332,7 @@ namespace AppGroup {
         }
 
 
-       
+
         private void ShowPopupWindow() {
             try {
                 if (popupWindow != null) {
@@ -327,22 +351,10 @@ namespace AppGroup {
                 System.Diagnostics.Debug.WriteLine($"Failed to show popup window: {ex.Message}");
             }
         }
-       
+
 
         private void ShowEditWindow() {
-            try {
-                if (editWindow != null) {
-                    IntPtr editHWnd = WindowNative.GetWindowHandle(editWindow);
-                    if (editHWnd != IntPtr.Zero) {
-                        NativeMethods.SetForegroundWindow(editHWnd);
-                        NativeMethods.ShowWindow(editHWnd, NativeMethods.SW_RESTORE);
-                        editWindow.Activate();
-                    }
-                }
-            }
-            catch (Exception ex) {
-                System.Diagnostics.Debug.WriteLine($"Failed to show edit window: {ex.Message}");
-            }
+            ShowMainWindow();
         }
 
         private void HideMainWindow() {
@@ -374,19 +386,7 @@ namespace AppGroup {
             }
         }
 
-        private void HideEditWindow() {
-            try {
-                if (editWindow != null) {
-                    IntPtr editHWnd = WindowNative.GetWindowHandle(editWindow);
-                    if (editHWnd != IntPtr.Zero) {
-                        NativeMethods.ShowWindow(editHWnd, NativeMethods.SW_HIDE);
-                    }
-                }
-            }
-            catch (Exception ex) {
-                System.Diagnostics.Debug.WriteLine($"Failed to hide edit window: {ex.Message}");
-            }
-        }
+
 
         private void InitializeSystemTray() {
             try {
@@ -428,7 +428,7 @@ namespace AppGroup {
                 if (hwnd != IntPtr.Zero) {
                     NativeMethods.SendString(hwnd, "__SHOW_MAIN__");
                 }
-               
+
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Error showing AppGroup: {ex.Message}");
@@ -437,7 +437,7 @@ namespace AppGroup {
 
         private static void KillAppGroup() {
             try {
-                GroupTrayManager.Cleanup();
+                ExtensionManager.Shutdown();   // extensions remove what they added (tray icons) before the process is killed
 
                 var startInfo = new ProcessStartInfo {
                     FileName = "taskkill",
@@ -492,9 +492,10 @@ namespace AppGroup {
         }
 
         public void ApplyTheme(ElementTheme theme) {
+            CurrentTheme = theme;
+
             ApplyThemeToWindow(m_window, theme);
             ApplyThemeToWindow(popupWindow, theme);
-            ApplyThemeToWindow(editWindow, theme);
         }
 
         private void ApplyThemeToWindow(Window window, ElementTheme theme) {

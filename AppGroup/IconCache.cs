@@ -241,19 +241,31 @@ namespace AppGroup {
             return false;
         }
 
+        private static int _savePending;
+        private static readonly object _saveLock = new object();
+
+        // Many extractions in a row now cost one write, ~1s after the last change
         public static void SaveIconCache() {
-            try {
-                Dictionary<string, string> snapshot;
-                lock (_cacheLock) {
-                    snapshot = new Dictionary<string, string>(_iconCache);
+            if (Interlocked.Exchange(ref _savePending, 1) == 1) return;
+            _ = Task.Run(async () => {
+                await Task.Delay(1000);
+                Interlocked.Exchange(ref _savePending, 0);
+                SaveIconCacheNow();
+            });
+        }
+
+        public static void SaveIconCacheNow() {
+            lock (_saveLock) {
+                try {
+                    Dictionary<string, string> snapshot;
+                    lock (_cacheLock) { snapshot = new Dictionary<string, string>(_iconCache); }
+                    Directory.CreateDirectory(Path.GetDirectoryName(CacheFilePath)!);
+                    File.WriteAllText(CacheFilePath, JsonSerializer.Serialize(snapshot));
+                    Debug.WriteLine($"IconCache saved {snapshot.Count} entries.");
                 }
-                Directory.CreateDirectory(Path.GetDirectoryName(CacheFilePath)!);
-                string json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(CacheFilePath, json);
-                Debug.WriteLine($"IconCache saved {snapshot.Count} entries.");
-            }
-            catch (Exception ex) {
-                Debug.WriteLine($"Failed to save icon cache: {ex.Message}");
+                catch (Exception ex) {
+                    Debug.WriteLine($"Failed to save icon cache: {ex.Message}");
+                }
             }
         }
 

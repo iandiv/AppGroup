@@ -4,6 +4,7 @@ using Microsoft.Windows.AppLifecycle;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,26 +13,34 @@ namespace AppGroup {
     public class Program {
         private static Mutex _singleInstanceMutex;
         public static NativeMethods.POINT InitialClickPos;
-        [STAThread]
-        
 
+        [STAThread]
         static void Main(string[] args) {
             NativeMethods.GetCursorPos(out InitialClickPos);
 
-
-            // Register the same message as your receiver
             int msgId = NativeMethods.WM_UPDATE_GROUP;
             string[] cmdArgs = Environment.GetCommandLineArgs();
+
+            // "Open AppGroup" jump list item: a launch with no arguments shows the main window (or starts the app)
+            if (cmdArgs.Length > 1 && cmdArgs[1] == "--open-main") {
+                Process.Start(Environment.ProcessPath);
+                return;
+            }
+
+            // Helper launch (SyncGroupJumpLists), started through a group's .lnk so it gets that group's jump list.
+            // cmdArgs[1] is the group name from the shortcut, so the normal rebuild applies. No popup is opened.
+            if (cmdArgs.Contains("--sync-jumplist")) {
+                InitializeJumpListSync();
+                return;
+            }
+
             bool isSilent = HasSilentFlag(cmdArgs);
 
-           
-
-            // Check if running without arguments and another instance is already running
             if (cmdArgs.Length <= 1 && !isSilent) {
                 IntPtr existingMainHWnd = NativeMethods.FindAppGroupWindow("App Group", excludeCurrentProcess: true);
                 if (existingMainHWnd != IntPtr.Zero) {
-                    NativeMethods.ShowWindow(existingMainHWnd, NativeMethods.SW_RESTORE);
-                    NativeMethods.SetForegroundWindow(existingMainHWnd);
+                    NativeMethods.GetWindowThreadProcessId(existingMainHWnd, out uint pid);
+                    NativeMethods.AllowSetForegroundWindow(pid);
                     NativeMethods.SendString(existingMainHWnd, "__SHOW_MAIN__");
                     return;
                 }
@@ -39,38 +48,40 @@ namespace AppGroup {
 
             if (!isSilent && cmdArgs.Length > 1) {
                 IntPtr existingPopupHWnd = NativeMethods.FindAppGroupWindow("Popup Window", excludeCurrentProcess: true);
-                IntPtr existingEditHWnd = NativeMethods.FindAppGroupWindow("Edit Group", excludeCurrentProcess: true);
                 IntPtr existingMainHWnd = NativeMethods.FindAppGroupWindow("App Group", excludeCurrentProcess: true);
 
-                // Handle existing windows in constructor for faster response
                 string command = cmdArgs[1];
 
                 if (command == "EditGroupWindow") {
-                    // AppGroup.exe EditGroupWindow --id
                     int groupId = ExtractIdFromCommandLine(cmdArgs);
                     SaveGroupIdToFile(groupId.ToString());
 
-
-                    if (existingEditHWnd != IntPtr.Zero) {
-
-                        EditGroupHelper editGroup = new EditGroupHelper("Edit Group", groupId);
-                        editGroup.Activate();
-                        //InitializeJumpListSync();   
+                    if (existingMainHWnd != IntPtr.Zero) {
+                        new EditGroupHelper("Edit Group", groupId).Activate();
                         return;
                     }
-                    else if (existingMainHWnd != IntPtr.Zero || existingPopupHWnd != IntPtr.Zero) {
-
-                        return;
-                    }
+                    if (existingPopupHWnd != IntPtr.Zero) return;
                 }
                 if (command == "LaunchAll") {
                     string targetGroupName = ExtractGroupNameFromCommandLine(cmdArgs);
                     Task.Run(async () => {
+                        var s = await SettingsHelper.LoadSettingsAsync();
+                        if (!s.EnableLaunchAll) return;   // turned off in Settings
                         await JsonConfigHelper.LaunchAll(targetGroupName);
-                    });
+                    }).Wait();
+                    return;
+                }
+                if (existingPopupHWnd != IntPtr.Zero) {
+                    NativeMethods.SendString(existingPopupHWnd, command);
 
-                    InitializeJumpListSync();  // If you want to update jump list
-                    return;  // Exit immediately after launching apps
+                    string safe = string.Concat(command.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+                    bool la = SettingsHelper.LoadSettingsAsync().GetAwaiter().GetResult().EnableLaunchAll;
+                    string marker = Path.Combine(AppPaths.BaseDataPath, "jl_" + safe + (la ? "_la1" : "_la0"));
+                    if (!File.Exists(marker)) {
+                        InitializeJumpListSync();
+                        try { File.WriteAllText(marker, ""); } catch { }
+                    }
+                    return;
                 }
 
                 try {
@@ -80,28 +91,25 @@ namespace AppGroup {
                 catch (Exception ex) {
                     System.Diagnostics.Debug.WriteLine($"Failed to find group ID for '{command}': {ex.Message}");
                 }
-                if (existingPopupHWnd != IntPtr.Zero) {
-                    NativeMethods.SendString(existingPopupHWnd, command);
-                    InitializeJumpListSync();
-                    return;
-                }
             }
 
             WinRT.ComWrappersSupport.InitializeComWrappers();
 
-
             if (cmdArgs.Length <= 1 && !isSilent) {
-                // No arguments provided - check for existing main window instance
                 IntPtr existingMainHWnd = NativeMethods.FindAppGroupWindow("App Group", excludeCurrentProcess: true);
                 if (existingMainHWnd != IntPtr.Zero) {
-                    // Bring existing instance to foreground and exit
                     NativeMethods.SetForegroundWindow(existingMainHWnd);
                     NativeMethods.ShowWindow(existingMainHWnd, NativeMethods.SW_RESTORE);
-
                 }
             }
 
-
+            // Started as the main app (no group or command, only flags like --silent):
+            // it must not show a group's jump list.
+            bool isMainLaunch = !cmdArgs.Skip(1).Any(a => !a.StartsWith("--", StringComparison.Ordinal));
+            if (isMainLaunch) {
+                ClearJumpList();
+                SyncGroupJumpLists();   // pinned groups get a current list without being clicked first
+            }
 
             Application.Start((p) => {
                 var context = new DispatcherQueueSynchronizationContext(
@@ -109,8 +117,50 @@ namespace AppGroup {
                 SynchronizationContext.SetSynchronizationContext(context);
                 _ = new App();
             });
+        }
+        // Rebuilds every group's jump list by launching its shortcut with --sync-jumplist (see Main).
+        internal static void SyncGroupJumpLists() {
+            try {
+                string groups = Path.Combine(AppPaths.BaseDataPath, "Groups");
+                if (!Directory.Exists(groups)) return;
+                foreach (string lnk in Directory.EnumerateFiles(groups, "*.lnk", SearchOption.AllDirectories))
+                    Process.Start(new ProcessStartInfo(lnk, "--sync-jumplist") { UseShellExecute = true });
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"SyncGroupJumpLists failed: {ex.Message}");
+            }
+        }
+        // The jump list is shared by every AppGroup.exe launch (same app identity), so the last group
+        // clicked leaves its items on the main app. Clearing it also removes the jl_ markers, so the
+        // next click on a group builds that group's list again.
+        private static void ClearJumpList() {
+            try {
+                foreach (string f in Directory.EnumerateFiles(AppPaths.BaseDataPath, "jl_*")) {
+                    try { File.Delete(f); } catch { }
+                }
+            }
+            catch { }
 
-
+            _ = Task.Run(async () => {
+                try {
+                    JumpList jumpList = await JumpList.LoadCurrentAsync();
+                    if (jumpList.Items.Count == 0) return;
+                    jumpList.Items.Clear();
+                    await jumpList.SaveAsync();
+                }
+                catch (Exception ex) {
+                    System.Diagnostics.Debug.WriteLine($"ClearJumpList failed: {ex.Message}");
+                }
+            });
+        }
+        internal static void RecordLastGroup(string groupName) {
+            try {
+                int groupId = JsonConfigHelper.FindKeyByGroupName(groupName);
+                SaveGroupIdToFile(groupId.ToString());
+            }
+            catch (Exception ex) {
+                System.Diagnostics.Debug.WriteLine($"RecordLastGroup '{groupName}': {ex.Message}");
+            }
         }
 
         private static void InitializeJumpListSync() {
@@ -128,7 +178,7 @@ namespace AppGroup {
             try {
                 string[] cmdArgs = Environment.GetCommandLineArgs();
                 JumpList jumpList = await JumpList.LoadCurrentAsync();
-
+                bool launchAllEnabled = (await SettingsHelper.LoadSettingsAsync()).EnableLaunchAll;
                 System.Diagnostics.Debug.WriteLine($"Jump list initialization started with args: {string.Join(", ", cmdArgs)}");
 
                 // Only modify jump list when there ARE arguments
@@ -146,12 +196,13 @@ namespace AppGroup {
                         var launchAllItem = CreateLaunchAllJumpListItem();
 
                         jumpList.Items.Add(jumpListItem);
-                        jumpList.Items.Add(launchAllItem);
+                        jumpList.Items.Add(JumpListItem.CreateWithArguments("--open-main", "Open AppGroup"));
+                        if (launchAllEnabled) jumpList.Items.Add(launchAllItem);
                     }
                     else if (command == "LaunchAll") {
                         // For LaunchAll command
                         System.Diagnostics.Debug.WriteLine("Creating jump list for LaunchAll");
-                        
+
                     }
                     else {
                         // This is a group name like "CH"
@@ -163,7 +214,8 @@ namespace AppGroup {
                             var launchAllItem = CreateLaunchAllJumpListItem();
 
                             jumpList.Items.Add(jumpListItem);
-                            jumpList.Items.Add(launchAllItem);
+                            jumpList.Items.Add(JumpListItem.CreateWithArguments("--open-main", "Open AppGroup"));
+                            if (launchAllEnabled) jumpList.Items.Add(launchAllItem);
 
                             System.Diagnostics.Debug.WriteLine($"Jump list items created for group '{command}'");
                         }
@@ -321,11 +373,6 @@ namespace AppGroup {
                 return false;
             }
         }
-
-      
-
-      
-      
     }
 
 }

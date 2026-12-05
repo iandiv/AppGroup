@@ -11,45 +11,30 @@ using Microsoft.UI.Xaml;
 
 namespace AppGroup {
     public class EditGroupHelper {
-        private readonly string windowTitle;
+        // The edit UI is now a page inside the main window, so messages go to the main window.
+        private const string MainWindowTitle = "App Group";
         private readonly int groupId;
         private readonly string groupIdFilePath;
         private readonly string logFilePath;
 
-        
 
+
+        // windowTitle is ignored; kept so existing callers still compile.
         public EditGroupHelper(string windowTitle, int groupId) {
-            this.windowTitle = windowTitle;
             this.groupId = groupId;
-            
+
         }
 
         public bool IsExist() {
-            IntPtr hWnd = NativeMethods.FindWindow(null, windowTitle);
+            IntPtr hWnd = NativeMethods.FindWindow(null, MainWindowTitle);
             return hWnd != IntPtr.Zero;
         }
 
         public void Activate() {
-            IntPtr hWnd = NativeMethods.FindWindow(null, windowTitle);
+            IntPtr hWnd = NativeMethods.FindWindow(null, MainWindowTitle);
             if (hWnd != IntPtr.Zero) {
-                // Write to file FIRST so EditGroupWindow_Activated reads correct id
-                SaveGroupIdToFile(groupId.ToString());
                 NativeMethods.SendString(hWnd, $"__SHOW_EDIT__|{groupId}");
             }
         }
-
-        private void SaveGroupIdToFile(string groupId) {
-            try {
-                string filePath = Path.Combine(AppPaths.BaseDataPath, "lastEdit");
-                Directory.CreateDirectory(Path.GetDirectoryName(filePath) ?? "");
-                File.WriteAllText(filePath, groupId);
-            }
-            catch (Exception ex) {
-                Debug.WriteLine($"Failed to save group ID: {ex.Message}");
-            }
-        }
-
-
-
     }
 }

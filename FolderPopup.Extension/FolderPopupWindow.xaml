@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<winex:WindowEx xmlns:winex="using:WinUIEx" Width="260" Height="400"
+  x:Class="FolderPopup.FolderPopupWindow"
+xmlns:local="using:FolderPopup"
+Title="FolderPopup"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+>
+    <Window.SystemBackdrop>
+        <winex:TransparentTintBackdrop />
+    </Window.SystemBackdrop>
+    <!-- Padding must match PadH / PadV in FolderPopupWindow.xaml.cs -->
+    <Grid x:Name="MainGrid" Padding="6,6">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <!-- header, top -->
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <!-- header, bottom -->
+        </Grid.RowDefinitions>
+
+        <!-- Folder name. Shown, sized and moved to row 0 or 2 by ApplyHeader() -->
+        <Border x:Name="HeaderHost" Grid.Row="0" Visibility="Collapsed" Padding="10,0,5,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="HeaderText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <Button x:Name="HeaderEditButton" Grid.Column="1" Padding="7" VerticalAlignment="Center"
+                        BorderThickness="0" Background="Transparent" Click="HeaderEditButton_Click">
+                    <FontIcon Glyph="&#xE70F;" FontSize="13"/>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Card layout: the card is the background of the whole item area (like the main popup). Shown by ApplyMetrics() -->
+        <Grid x:Name="CardHost" Grid.Row="1">
+            <Border x:Name="CardBack" Visibility="Collapsed" BorderThickness="1"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"/>
+            <GridView x:Name="FolderGridView"
+                  SelectionMode="Single"
+                  IsItemClickEnabled="True"
+                  Padding="0"
+                  ScrollViewer.HorizontalScrollMode="Disabled"
+                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                  ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <GridView.Resources>
+                    <!-- The popup draws its own highlight (only while a subpopup is open) -->
+                    <x:Boolean x:Key="GridViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+                </GridView.Resources>
+                <GridView.ItemContainerTransitions>
+                    <TransitionCollection/>
+                </GridView.ItemContainerTransitions>
+                <!-- Columns and item size are set from code (ApplyWrap): the Look decides them -->
+                <GridView.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <ItemsWrapGrid Orientation="Horizontal" Loaded="ItemsWrap_Loaded"/>
+                    </ItemsPanelTemplate>
+                </GridView.ItemsPanel>
+                <GridView.ItemContainerStyle>
+                    <!-- BasedOn keeps the default style.
+                     Width, Height and Margin are set per item in ContainerContentChanging. -->
+                    <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+                        <Setter Property="CornerRadius" Value="5"/>
+                        <Setter Property="MinWidth" Value="0"/>
+                        <Setter Property="MinHeight" Value="0"/>
+                        <Setter Property="Margin" Value="0"/>
+                        <Setter Property="Padding" Value="0"/>
+                        <!-- No focus box and no selection border -->
+                        <Setter Property="UseSystemFocusVisuals" Value="False"/>
+                        <Setter Property="FocusVisualPrimaryThickness" Value="0"/>
+                        <Setter Property="FocusVisualSecondaryThickness" Value="0"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="GridViewItem">
+                                    <!-- No highlight on the container: the item draws its own (see the item template) -->
+                                    <Border x:Name="Root" CornerRadius="{TemplateBinding CornerRadius}" Background="Transparent">
+                                        <ContentPresenter Content="{TemplateBinding Content}"
+                                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                      ContentTransitions="{TemplateBinding ContentTransitions}"
+                                                      Padding="{TemplateBinding Padding}"
+                                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                    </Border>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </GridView.ItemContainerStyle>
+                <GridView.ItemTemplate>
+                    <DataTemplate x:DataType="local:FolderEntry">
+                        <Grid PointerEntered="ItemGrid_PointerEntered" RightTapped="ItemGrid_RightTapped" PointerExited="ItemGrid_PointerExited" Background="Transparent"
+                          ToolTipService.ToolTip="{x:Bind ToolTipText}">
+                            <!-- Hover / selected: the item's own background -->
+                            <Border Visibility="{x:Bind HotVisibility, Mode=OneWay}" CornerRadius="5"
+                                Background="{ThemeResource SubtleFillColorSecondaryBrush}" IsHitTestVisible="False"/>
+                            <!-- Blue bar on the left of the folder whose subpopup is open -->
+                            <Rectangle Width="3" Height="16" RadiusX="1.5" RadiusY="1.5"
+                                   HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0"
+                                   Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                   Visibility="{x:Bind IndicatorVisibility, Mode=OneWay}"/>
+
+                            <Grid Padding="{x:Bind ContentPadding}" VerticalAlignment="Center">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Grid Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="{x:Bind IconColSpan}"
+                                  Width="{x:Bind IconSize}" Height="{x:Bind IconSize}"
+                                  Margin="{x:Bind IconMargin}" HorizontalAlignment="{x:Bind IconHAlign}" VerticalAlignment="Center">
+                                    <FontIcon Glyph="{x:Bind Glyph}"
+                                          FontSize="{x:Bind GlyphSize}"
+                                          Visibility="{x:Bind GlyphVisibility, Mode=OneWay}"/>
+                                    <Image Source="{x:Bind Icon, Mode=OneWay}"
+                                       Width="{x:Bind IconSize}" Height="{x:Bind IconSize}"
+                                       Stretch="Uniform"
+                                       Visibility="{x:Bind IconVisibility, Mode=OneWay}"/>
+                                </Grid>
+
+                                <TextBlock Grid.Row="{x:Bind LabelRow}" Grid.Column="{x:Bind LabelCol}" Grid.ColumnSpan="{x:Bind LabelColSpan}"
+                                       Text="{x:Bind Name}" FontSize="{x:Bind FontSize}"
+                                       Visibility="{x:Bind LabelVisibility}"
+                                       TextTrimming="CharacterEllipsis" TextWrapping="{x:Bind LabelWrap}" MaxLines="{x:Bind LabelMaxLines}"
+                                       TextAlignment="{x:Bind LabelAlign}" Margin="{x:Bind LabelMargin}" VerticalAlignment="Center"/>
+
+                                <FontIcon Grid.Row="0" Grid.Column="2" Glyph="&#xE76C;" FontSize="{x:Bind ChevronSize}" Margin="4,0,0,0"
+                                      Visibility="{x:Bind ChevronVisibility}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Grid>
+                    </DataTemplate>
+                </GridView.ItemTemplate>
+            </GridView>
+        </Grid>
+    </Grid>
+</winex:WindowEx>

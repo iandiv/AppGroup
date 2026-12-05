@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="AppGroup.ExtensionSettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AppGroup">
+
+    <Page.Resources>
+        <Style x:Key="SettingCard" TargetType="Border">
+            <Setter Property="Padding" Value="16,5"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+        </Style>
+    </Page.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header: icon, name / author / version / website / description, then toggle and more-options menu on the right -->
+        <Grid Grid.Row="0" Margin="30,0,30,10" ColumnSpacing="20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Border x:Name="IconHost" Width="96" Height="96" Padding="12" CornerRadius="8"
+                    VerticalAlignment="Top"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"/>
+
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock x:Name="NameText" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"/>
+                <local:FlowPanel HorizontalSpacing="12" VerticalSpacing="2">
+                    <TextBlock x:Name="AuthorText" FontSize="13" VerticalAlignment="Center"/>
+                    <HyperlinkButton x:Name="WebsiteLink" FontSize="13" Padding="0" Visibility="Collapsed"/>
+                    <!-- The version is a link to its release page, in the text color and without underline. Set by BuildVersionLink(). -->
+                    <HyperlinkButton x:Name="VersionLink" Padding="0" FontSize="13" Opacity="0.7" VerticalAlignment="Center">
+                        <HyperlinkButton.Resources>
+                            <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="TextFillColorPrimaryBrush"/>
+                            <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="TextFillColorPrimaryBrush"/>
+                            <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="TextFillColorPrimaryBrush"/>
+                        </HyperlinkButton.Resources>
+                    </HyperlinkButton>
+                    <!-- Update available, Restart required, Disabled after errors: filled by BuildBadges() -->
+                    <local:FlowPanel x:Name="BadgesHost" HorizontalSpacing="8" VerticalSpacing="2" VerticalAlignment="Center" Visibility="Collapsed"/>
+                </local:FlowPanel>
+                <TextBlock x:Name="DescText" Opacity="0.8" TextWrapping="Wrap"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+                <!-- The Update button, or the download progress while it downloads: filled by BuildUpdate() -->
+                <ContentControl x:Name="UpdateHost" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed"/>
+                <ToggleSwitch x:Name="EnableToggle" OnContent="" OffContent="" MinWidth="0"
+                              VerticalAlignment="Center" AutomationProperties.Name="Enabled"
+                              Toggled="EnableToggle_Toggled"/>
+                <Button Background="Transparent" BorderThickness="0" Padding="8" VerticalAlignment="Center"
+                        AutomationProperties.Name="More options">
+                    <FontIcon Glyph="&#xe712;" FontSize="17">
+                        <FontIcon.RenderTransform>
+                            <RotateTransform Angle="90" CenterX="9.5" CenterY="8.5"/>
+                        </FontIcon.RenderTransform>
+                    </FontIcon>
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem Text="Uninstall" Click="Uninstall_Click">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE74D;"/>
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Tabs: no IsSelected here. UpdateTabs() removes empty tabs and selects the first one. -->
+        <SelectorBar Grid.Row="1" x:Name="Tabs" Margin="26,0,30,0"
+                     SelectionChanged="Tabs_SelectionChanged">
+            <SelectorBarItem x:Name="SettingsTab" Text="Settings"/>
+            <SelectorBarItem x:Name="ChangelogTab" Text="Changelog"/>
+        </SelectorBar>
+
+        <Grid Grid.Row="2">
+            <ScrollViewer x:Name="SettingsPanel" Visibility="Collapsed">
+                <StackPanel x:Name="SettingsHost" Spacing="4" Margin="30,10,30,20"/>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="ChangelogPanel" Visibility="Collapsed">
+                <Border x:Name="ChangelogHost" Style="{StaticResource SettingCard}" Padding="16,12"
+                        Margin="30,10,30,20" VerticalAlignment="Top"/>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Page>

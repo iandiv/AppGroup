@@ -1211,8 +1211,8 @@ namespace AppGroup {
                 }
 
                 using (System.Drawing.Image originalImage = System.Drawing.Image.FromFile(sourcePath)) {
-                    Size[] sizes = new Size[] { new Size(256, 256), new Size(128, 128), new Size(64, 64), new Size(32, 32), new Size(16, 16) };
-
+                    Size[] sizes = new Size[] { new Size(256,256), new Size(64,64), new Size(48,48), new Size(40,40),
+                            new Size(32,32), new Size(24,24), new Size(20,20), new Size(16,16) };
                     using (FileStream fs = new FileStream(icoFilePath, FileMode.Create)) {
                         BinaryWriter bw = new BinaryWriter(fs);
                         bw.Write((short)0);
@@ -1531,6 +1531,7 @@ namespace AppGroup {
             }
         }
 
+
         public async Task<string> CreateGridIconAsync(List<ExeFileModel> selectedItems, int selectedSize, Image iconPreviewImage, Border iconPreviewBorder) {
             try {
                 if (selectedItems == null || selectedSize <= 0) {
@@ -1640,110 +1641,37 @@ namespace AppGroup {
                 return null;
             }
         }
-        //public async Task<string> CreateGridIconAsync(List<ExeFileModel> selectedItems, int selectedSize, Image iconPreviewImage, Border iconPreviewBorder) {
-        //    try {
-        //        if (selectedItems == null || selectedSize <= 0) {
-        //            throw new ArgumentException("Invalid selected items or grid size.");
-        //        }
-        //        selectedItems = selectedItems.Take(selectedSize * selectedSize).ToList();
-        //        int finalSize = 256;
-        //        int gridSize;
-        //        int cellSize;
-        //        if (selectedItems.Count == 2) {
-        //            gridSize = 2;
-        //            cellSize = finalSize / 2;
-        //        }
-        //        else {
-        //            gridSize = (int)Math.Ceiling(Math.Sqrt(selectedItems.Count));
-        //            cellSize = finalSize / gridSize;
-        //        }
-        //        string tempFolder = Path.Combine(Path.GetTempPath(), "GridIconTemp");
-        //        Directory.CreateDirectory(tempFolder);
-        //        string outputPath = Path.Combine(tempFolder, "grid_icon.png");
 
-        //        using (var bitmap = new System.Drawing.Bitmap(finalSize, finalSize)) {
-        //            using (var graphics = System.Drawing.Graphics.FromImage(bitmap)) {
-        //                graphics.Clear(System.Drawing.Color.Transparent);
-        //                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-        //                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
-        //                graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+        // Small icon as PNG bytes for list rows: no disk cache, no Start Menu/package scanning
+        public static byte[]? ExtractRowIconPng(string parsingName, int size = 48) {
+            using var bmp = ExtractAppIconViaShellFactory(parsingName, size);
+            if (bmp == null) return null;
+            using var ms = new MemoryStream();
+            bmp.Save(ms, ImageFormat.Png);
+            return ms.ToArray();
+        }
 
-        //                for (int i = 0; i < selectedItems.Count; i++) {
-        //                    var item = selectedItems[i];
-        //                    string iconPath = !string.IsNullOrEmpty(item.IconPath) ? item.IconPath : item.Icon;
-        //                    string filePath = item.FilePath;
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint PrivateExtractIconsW(string file, int index, int cx, int cy,
+    [Out] IntPtr[] icons, [Out] uint[] ids, uint count, uint flags);
 
-        //                    int x, y;
-        //                    if (selectedItems.Count == 2) {
-        //                        if (i == 0) { x = 0; y = cellSize; }
-        //                        else { x = cellSize; y = 0; }
-        //                    }
-        //                    else {
-        //                        int row = i / gridSize;
-        //                        int col = i % gridSize;
-        //                        x = col * cellSize;
-        //                        y = row * cellSize;
-        //                    }
-
-        //                    System.Drawing.Bitmap iconBitmap = null;
-
-        //                    // 1. Always try cached PNG first (already correct size)
-        //                    if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath)) {
-        //                        string cachedPath = await IconCache.GetIconPathAsync(filePath);
-        //                        if (!string.IsNullOrEmpty(cachedPath) && File.Exists(cachedPath)) {
-        //                            iconBitmap = new System.Drawing.Bitmap(cachedPath);
-        //                        }
-        //                    }
-
-        //                    // 2. Fallback: custom icon path
-        //                    if (iconBitmap == null && !string.IsNullOrEmpty(iconPath) && File.Exists(iconPath)) {
-        //                        iconBitmap = new System.Drawing.Bitmap(iconPath);
-        //                    }
-
-        //                    // 3. Last resort: jumbo extraction
-        //                    if (iconBitmap == null && !string.IsNullOrEmpty(filePath) && File.Exists(filePath)) {
-        //                        iconBitmap = ExtractJumboIcon(filePath);
-        //                    }
-
-        //                    if (iconBitmap != null) {
-        //                        try {
-        //                            int padding = 5;
-        //                            int drawSize = cellSize - (padding * 2);
-        //                            graphics.DrawImage(iconBitmap, new System.Drawing.Rectangle(
-        //                                x + padding, y + padding, drawSize, drawSize));
-        //                        }
-        //                        catch (Exception ex) {
-        //                            Debug.WriteLine($"Error processing icon {i}: {ex.Message}");
-        //                        }
-        //                        finally {
-        //                            iconBitmap?.Dispose();
-        //                        }
-        //                    }
-        //                    else {
-        //                        Debug.WriteLine($"Failed to get icon for file: {item.FilePath}");
-        //                    }
-        //                }
-
-        //                bitmap.Save(outputPath, System.Drawing.Imaging.ImageFormat.Png);
-        //            }
-        //        }
-
-        //        StorageFile iconFile = await StorageFile.GetFileFromPathAsync(outputPath);
-        //        BitmapImage gridIcon = new BitmapImage();
-        //        using (var stream = await iconFile.OpenReadAsync()) {
-        //            await gridIcon.SetSourceAsync(stream);
-        //        }
-        //        iconPreviewImage.Source = gridIcon;
-        //        iconPreviewBorder.Visibility = Visibility.Visible;
-        //        return outputPath;
-        //    }
-        //    catch (Exception ex) {
-        //        Debug.WriteLine($"Grid icon creation error: {ex.Message}");
-        //        return null;
-        //    }
-        //}
-
-
+        // Icon from the file's own icon resources (what Control Panel does); works for .cpl files
+        public static byte[]? ExtractResourceIconPng(string file, int size = 48) {
+            var icons = new IntPtr[1];
+            var ids = new uint[1];
+            try {
+                uint n = PrivateExtractIconsW(file, 0, size, size, icons, ids, 1, 0);
+                if (n == 0 || n == 0xFFFFFFFF || icons[0] == IntPtr.Zero) return null;
+                using var icon = Icon.FromHandle(icons[0]);
+                using var bmp = icon.ToBitmap();
+                using var ms = new MemoryStream();
+                bmp.Save(ms, ImageFormat.Png);
+                return ms.ToArray();
+            }
+            catch (Exception ex) { Debug.WriteLine($"ExtractResourceIconPng '{file}': {ex.Message}"); return null; }
+            finally { if (icons[0] != IntPtr.Zero) NativeMethods.DestroyIcon(icons[0]); }
+        }
+   
 
 
     }

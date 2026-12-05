@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+		<RootNamespace>GroupHotkeys</RootNamespace>
+		<AssemblyName>GroupHotkeys.Extension</AssemblyName>
+		<UseWinUI>true</UseWinUI>
+		<WinUISDKReferences>false</WinUISDKReferences>
+		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+		<PlatformTarget>x64</PlatformTarget>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
+	<ItemGroup>
+		<Page Remove="GroupHotkeys.Extension.Hotkey.xaml" />
+		<None Include="GroupHotkeys.Extension.json" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="GroupHotkeys.Extension.Hotkey.xaml" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+	<ItemGroup>
+		<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250228001" />
+		<PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7175" />
+	</ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\AppGroup.Extensibility\AppGroup.Extensibility.csproj">
+			<Private>false</Private>
+			<ExcludeAssets>runtime</ExcludeAssets>
+		</ProjectReference>
+	</ItemGroup>
+
+	<Target Name="RemoveWebView2" AfterTargets="Build">
+		<ItemGroup>
+			<WebView2Junk Include="$(OutDir)Microsoft.Web.WebView2.*" />
+			<WebView2Junk Include="$(OutDir)WebView2Loader.dll" />
+			<WebView2Junk Include="$(OutDir)runtimes\**\WebView2Loader.dll" />
+		</ItemGroup>
+		<Delete Files="@(WebView2Junk)" ContinueOnError="true" />
+	</Target>
+
+	<Target Name="PackAgx" AfterTargets="Build">
+		<PropertyGroup>
+			<AgxName>GroupHotkeys</AgxName>
+			<AgxStage>$(IntermediateOutputPath)agx\</AgxStage>
+			<AgxFile>$(OutDir)$(AgxName).agx</AgxFile>
+		</PropertyGroup>
+		<RemoveDir Directories="$(AgxStage)" />
+		<ItemGroup>
+			<AgxFiles Include="$(OutDir)$(AssemblyName).dll;$(OutDir)$(AssemblyName).json" />
+			<AgxFiles Include="$(OutDir)$(AssemblyName).*.xaml" />
+		</ItemGroup>
+		<Copy SourceFiles="@(AgxFiles)" DestinationFolder="$(AgxStage)" />
+		<Delete Files="$(AgxFile)" />
+		<ZipDirectory SourceDirectory="$(AgxStage)" DestinationFile="$(AgxFile)" />
+		<Message Importance="high" Text="Packed $(AgxFile)" />
+	</Target>
+</Project>

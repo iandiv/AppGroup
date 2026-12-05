@@ -1,0 +1,24 @@
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            Orientation="Vertical" Spacing="2" HorizontalAlignment="Stretch">
+
+    <!-- Show on Tray -->
+    <StackPanel Orientation="Vertical" Margin="0,0,0,2"
+                HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                Padding="10,15,15,15"
+                Background="{ThemeResource CardBackgroundFillColorDefault}"
+                BorderThickness="1"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                CornerRadius="5">
+        <Grid HorizontalAlignment="Stretch">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Text="Show on Tray"/>
+            <ToggleSwitch x:Name="Toggle" Grid.Column="1" MinWidth="0"
+                          OnContent="" OffContent=""
+                          ToolTipService.ToolTip="Show group icon in system tray"/>
+        </Grid>
+    </StackPanel>
+</StackPanel>

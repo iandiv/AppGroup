@@ -1,0 +1,52 @@
+{
+  "id": "HoverOpen",
+  "name": "Hover to Open",
+  "description": "Open an AppGroup group by hovering its taskbar pinned icon or tray icon",
+  "version": "1.0.0",
+  "author": "IanDiv",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "changes": [
+        "Opens a pinned AppGroup group on the taskbar when the cursor rests on its icon, exactly like a click",
+        "Works with pins that target AppGroup.exe and have arguments; a bare AppGroup.exe pin is ignored",
+        "Matches the pinned button by name, including running and pinned variants such as \"Work - 1 running window\" and \"Work pinned\"",
+        "Works on the main taskbar and on secondary monitors' taskbars",
+        "Opens once per hover: move off the icon to trigger it again",
+        "Does not fire while the left mouse button is held (dragging an icon, selecting) and does not fire again after you click the icon yourself",
+        "Does not open the group when the cursor is already resting on the icon you just clicked to start AppGroup",
+        "Pins are re-read each time the cursor enters the taskbar, so newly pinned groups work without a restart",
+        "Runs on one background thread, so a slow UI Automation call never blocks AppGroup's UI",
+        "Hover delay setting on the extension's settings page: 100 to 1500 ms in steps of 50, default 600 ms",
+        "Hover target setting: Taskbar pinned icon (default), Tray icon, or Both",
+        "Tray icons also work inside the hidden-icons flyout"
+      ]
+    }
+  ],
+  "iconGlyph": "\ue8b0",
+  "contract": 1,
+  "activation": "startup",
+  "handles": [],
+  "settings": [
+    {
+      "key": "target",
+      "type": "choice",
+      "label": "Hover target",
+      "description": "Which icons open a group on hover",
+      "options": [ "Taskbar pinned icon", "Tray icon", "Both" ],
+      "default": "Taskbar pinned icon"
+    },
+    {
+      "key": "delayMs",
+      "type": "int",
+      "label": "Hover delay",
+      "description": "How long the cursor rests on a group icon before it opens",
+      "default": 600,
+      "min": 100,
+      "max": 1500,
+      "step": 50,
+      "unit": "ms"
+    }
+  ]
+}

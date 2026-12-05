@@ -1,0 +1,64 @@
+{
+  "id": "NestedGroups",
+  "name": "Nested Groups",
+  "description": "Open groups inside groups",
+  "version": "1.0.0",
+  "author": "IanDiv",
+  "changelog": [
+  
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "changes": [
+        "Opens a group inside another group as a popup; items can be apps, folders or other groups, and groups can nest as deep as you like",
+        "A group with a single folder opens that folder directly, the same as the main popup",
+        "Each group keeps its own layout: columns, icon size, header and header position, Card layout, labels, label size and label position",
+        "Sort order: Manual or Alphabetical; a group can be reordered by dragging only while its order is Manual and reordering is allowed",
+        "Right-click menu on an item: Open, Run as Administrator, Open File Location, Edit this Group and Launch All",
+        "Launch All support, content slide animation, host theme and the group's accent colour",
+        "New Sub Group tab in Customize (shown when a group contains another group): pick a group inside it and choose Use the parent's settings, Use settings for the group inside the parent, or Use the group's own settings",
+        "Settings for a group inside a group: columns, icon size, layout, sort order, header title and position, and labels",
+        "Live preview of the popup in the Sub Group tab, drawn over your wallpaper with the group's real icons, following the host theme (with a preview theme switcher)",
+        "Apply to all groups: one shared look for every group inside the edited group"
+      ]
+    }
+  ],
+  "iconGlyph": "\ue7c4",
+  "contract": 1,
+  "handles": [
+    "group"
+  ],
+  "groupFields": [
+    {
+      "key": "subLooks",
+      "type": "text",
+      "label": "Sub group looks",
+      "description": "Per sub group look, edited from the Sub Group tab",
+      "default": "{}",
+      "render": false
+    }
+  ],
+  "tabs": [
+    {
+      "key": "subgroup",
+      "title": "Sub Group",
+      "showWhen": "hasGroups",
+      "order": 1
+    }
+  ],
+  "elements": [
+    {
+      "key": "subGroups",
+      "xaml": "NestedGroups.Extension.SubGroups.xaml",
+      "requires": "group",
+      "placements": [
+        {
+          "slot": "editor.tab.subgroup",
+          "position": "end",
+          "orientation": "vertical",
+          "align": "stretch"
+        }
+      ]
+    }
+  ]
+}

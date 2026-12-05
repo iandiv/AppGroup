@@ -1,0 +1,121 @@
+{
+  "id": "FolderPopup",
+  "name": "Folder Popup",
+  "description": "Open folders as a popup",
+  "version": "1.0.0",
+  "author": "IanDiv",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "changes": [
+        "Opens a folder as a popup grid from a group or the taskbar; the window width is the item width times the columns",
+        "Subfolders open in a chain of popups on click, or on hover with the Hover to open setting; a subpopup stays open until another item is hovered",
+        "Hover delay setting: how long a hovered folder waits before its subpopup opens, 100 to 1500 ms in steps of 50, default 400 ms",
+        "Items are selected when hovered, with a rounded highlight; a blue Selection indicator bar marks the folder whose subpopup is open (setting, on by default)",
+        "Clicking a file opens it and closes all popups",
+        "Right-click menu: Open, Run as administrator (exe, bat, cmd, msi, lnk, ps1), Open in File Explorer, Open in Terminal (folders; falls back to Command Prompt), Copy as path, Copy name and Properties",
+        "Ctrl+click on an item shows an options view with a Back row: Open folder or Open and Open file location, and Copy path",
+        "Empty folders show (Empty) and folders that deny listing show (Access denied)",
+        "Icons: each file and folder shows its real icon, cached on disk so repeat opens are fast, with a glyph by file type as a fallback",
+        { "$ref": "#" },
+        "Animations: follows AppGroup's window slide and content slide settings, and the popup follows the host theme with an acrylic backdrop",
+        "New Folder tab in Customize (shown when a group contains a folder): a preview of the popup with 6 items of the folder, and settings for the folder picked in the dropdown",
+        "Per folder: Use the main popup's settings or Use settings for the folder (own settings are the default): columns, icon size (Small by default), layout (Default or Card, Card needs a header), sort order, header title and position, and labels (show, size, position)",
+        "Sort Order for a folder's items: Folders first (default), Name A-Z, Name Z-A, Date modified",
+        "Open directly: a group with a single folder, or a single shortcut to a folder, opens it as a folder popup when clicked on the taskbar; switch it off in the Folder tab (only available when the group has one item)",
+        "An \"opens directly\" badge in the group editor's item list shows which item opens directly (needs a host with the editor.item slot)"
+      ]
+    }
+  ],
+  "iconGlyph": "\ue9a4",
+  "contract": 1,
+  "handles": [
+    "folder"
+  ],
+  "tabs": [
+    {
+      "key": "folder",
+      "title": "Folder",
+      "showWhen": "hasFolders",
+      "order": 2
+    }
+  ],
+  "groupFields": [
+    {
+      "key": "openDirectly",
+      "type": "toggle",
+      "label": "Open directly",
+      "description": "A group with a single folder opens it as a folder popup",
+      "default": true,
+      "legacyKey": "openDirectly",
+      "render": false
+    },
+    {
+      "key": "folderLooks",
+      "type": "text",
+      "label": "Folder looks",
+      "description": "Per folder look, edited from the Folder tab",
+      "default": "{}",
+      "render": false
+    }
+  ],
+  "elements": [
+    {
+      "key": "openDirectlyBadge",
+      "xaml": "FolderPopup.Extension.OpenDirectlyBadge.xaml",
+      "requires": "group",
+      "placements": [
+        {
+          "slot": "editor.item",
+          "position": "end"
+        }
+      ]
+    },
+    {
+      "key": "folderTab",
+      "xaml": "FolderPopup.Extension.FolderTab.xaml",
+      "requires": "group",
+      "placements": [
+        {
+          "slot": "editor.tab.folder",
+          "position": "end",
+          "orientation": "vertical",
+          "align": "stretch"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "enableFolderHoverOpen",
+      "type": "toggle",
+      "label": "Hover to open",
+      "description": "Open subfolders when hovering",
+      "default": true,
+      "category": "Behavior",
+      "row": "hover"
+    },
+    {
+      "key": "hoverDelay",
+      "type": "int",
+      "label": "Hover delay",
+      "description": "How long to hover a folder before its subpopup opens",
+      "default": 400,
+      "min": 100,
+      "max": 1500,
+      "step": 50,
+      "unit": "ms",
+      "category": "Behavior",
+      "row": "hover"
+    },
+    {
+      "key": "showIndicator",
+      "type": "toggle",
+      "label": "Selection indicator",
+      "description": "Show a blue bar on the left of the folder whose subpopup is open",
+      "default": true,
+      "category": "Behavior"
+    }
+  ]
+}

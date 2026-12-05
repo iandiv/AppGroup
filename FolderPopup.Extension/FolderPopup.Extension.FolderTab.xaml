@@ -1,0 +1,7 @@
+﻿<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            Orientation="Vertical" Spacing="4" HorizontalAlignment="Stretch">
+    <!-- The Folder tab. FolderTabElement adds the preview and the settings for each folder inside this group. -->
+    <TextBlock x:Name="Note" Visibility="Collapsed" TextWrapping="Wrap" Opacity="0.7" Margin="2,4,0,0"
+               Text="Add a folder to this group to set up its look."/>
+</StackPanel>

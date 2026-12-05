@@ -15,6 +15,17 @@ namespace AppGroup {
         private static bool _isVisible = false;
         private static int WM_TASKBARCREATED;
         private const string WndClassName = "WinUI3AppGroupTrayWndClass";
+        // Must differ from NativeMethods.ID_SHOW and ID_EXIT. Change them if either uses one of these values.
+        private const int ID_RESTART = 4001;
+        private const int ID_SETTINGS = 4002;
+        private const int ID_EXTENSIONS = 4003;
+        private const int ID_ABOUT = 4004;
+        private const uint MF_SEPARATOR = 0x00000800;
+        // Dark context menu. uxtheme exports these by ordinal only (undocumented by Microsoft).
+        private const int APPMODE_ALLOWDARK = 1;   // follow the Windows app theme
+        [DllImport("uxtheme.dll", EntryPoint = "#104")] private static extern void RefreshImmersiveColorPolicyState();
+        [DllImport("uxtheme.dll", EntryPoint = "#135")] private static extern int SetPreferredAppMode(int mode);
+        [DllImport("uxtheme.dll", EntryPoint = "#136")] private static extern void FlushMenuThemes();
 
         // ── Public API ────────────────────────────────────────────────────────
 
@@ -164,9 +175,16 @@ namespace AppGroup {
             }
 
             // Create menu fresh each time
+            // Show | Settings, Extensions, About | Restart, Exit
             if (_hMenu == IntPtr.Zero) {
                 _hMenu = NativeMethods.CreatePopupMenu();
                 NativeMethods.AppendMenu(_hMenu, 0, (uint)NativeMethods.ID_SHOW, "Show");
+                NativeMethods.AppendMenu(_hMenu, MF_SEPARATOR, 0, null);
+                NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_SETTINGS, "Settings");
+                NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_EXTENSIONS, "Extensions");
+                NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_ABOUT, "About");
+                NativeMethods.AppendMenu(_hMenu, MF_SEPARATOR, 0, null);
+                NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_RESTART, "Restart");
                 NativeMethods.AppendMenu(_hMenu, 0, (uint)NativeMethods.ID_EXIT, "Exit");
             }
         }
@@ -215,11 +233,43 @@ namespace AppGroup {
                 case NativeMethods.ID_EXIT:
                     _onExitCallback?.Invoke();
                     break;
+                case ID_RESTART:
+                    Restart();
+                    break;
+                case ID_SETTINGS:
+                    ShowPage("settings");
+                    break;
+                case ID_EXTENSIONS:
+                    ShowPage("extensions");
+                    break;
+                case ID_ABOUT:
+                    ShowPage("about");
+                    break;
             }
         }
 
+        // Same channel as "Show": a message to the main window, which restores itself and navigates.
+        private static void ShowPage(string page) {
+            try {
+                IntPtr hwnd = NativeMethods.FindWindow(null, "App Group");
+                if (hwnd != IntPtr.Zero)
+                    NativeMethods.SendString(hwnd, "__SHOW_PAGE__|" + page);
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"Error showing page '{page}': {ex.Message}");
+            }
+        }
+
+        private static void Restart() {
+            ExtensionsPage.RestartApp();
+        }
         private static void ShowContextMenu() {
             if (_hMenu == IntPtr.Zero) return;
+
+            // Re-read the theme on every right click, so switching light/dark needs no restart.
+            SetPreferredAppMode(APPMODE_ALLOWDARK);
+            RefreshImmersiveColorPolicyState();
+            FlushMenuThemes();
 
             NativeMethods.GetCursorPos(out NativeMethods.POINT pt);
             NativeMethods.SetForegroundWindow(_hwnd);

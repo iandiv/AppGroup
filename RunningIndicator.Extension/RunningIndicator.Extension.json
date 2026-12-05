@@ -1,0 +1,49 @@
+{
+  "id": "RunningIndicator",
+  "name": "Running Indicator",
+  "description": "Shows a dot on popup items whose app is running",
+  "version": "1.0.0",
+  "author": "Divian",
+  "iconGlyph": "\uEF2D",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-26",
+      "changes": [
+        "Shows a small dot under popup items whose app is running (only windows on the current virtual desktop)",
+        "Matches apps by executable path or AppUserModelID, so Store apps and browser apps (PWAs) get their own dot; folders and sub groups never show one",
+        "Optional: clicking a running app restores its window instead of launching it again (right-click > Open still starts a new instance)",
+        "Running indicator on pinned group icons: while an app of a taskbar-pinned group runs, a small click-through dot is drawn over the group's pinned taskbar icon, found with UI Automation (no helper window, extra taskbar entry or focus change)",
+        "Apps that were already running before AppGroup started get their dot as soon as AppGroup starts, without clicking anything",
+        "The dot is hidden while a taskbar icon moves and, when the icon has settled, fades and pops back in; it follows the taskbar's staggered slide when programs open or close",
+        "The dot is hidden while a full-screen app is in front and shown again when it ends",
+        "Low CPU use: window path and AppUserModelID lookups, theme and full-screen checks are cached, window rescans run only every 2 s without events, and UI Automation reads and screen captures are rate-limited while dragging a taskbar icon",
+        "The 1 ms system timer resolution is held only while a dot is shown, which saves battery",
+        "Diagnostics are written in the background to %TEMP%\\RunningIndicator.log (capped at 256 KB, one .old generation)"
+      ]
+    }
+  ],
+  "activation": "startup",
+  "contract": 1,
+  "handles": [],
+  "decorates": [
+    "popup.item"
+  ],
+  "intercepts": [
+    "popup.item.click"
+  ],
+  "settings": [
+    {
+      "key": "restoreOnClick",
+      "label": "Restore running app on click",
+      "description": "Clicking an item whose app is already open brings its window forward instead of launching it again. Right-click > Open still starts a new instance.",
+      "default": true
+    },
+    {
+      "key": "indicatorOnGroupIcon",
+      "label": "Running indicator on pinned group icons",
+      "description": "While an app of a taskbar-pinned group is running, a small dot is drawn over the group's pinned taskbar icon. It hides while the icon moves and fades back in when it has settled. It is re-raised above the taskbar whenever the taskbar covers it. The taskbar buttons found are logged to %TEMP%\\RunningIndicator.log.",
+      "default": true
+    }
+  ]
+}

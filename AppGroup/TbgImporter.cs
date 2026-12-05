@@ -246,26 +246,31 @@ namespace AppGroup {
                 .Select(p => p.GroupName)
                 .ToList();
         }
-        public static Task<string> ResolveConfigFolderAsync(StorageFolder rootFolder) {
-            var root = new DirectoryInfo(rootFolder.Path);
-
-            // Variant 1: root/config
-            DirectoryInfo config = root.GetDirectories("config", SearchOption.TopDirectoryOnly)
-                                       .FirstOrDefault();
-
-            // Variant 2: root/*/config (any single subdirectory)
-            if (config == null) {
-                config = root.GetDirectories("*", SearchOption.TopDirectoryOnly)
-                             .Select(d => d.GetDirectories("config", SearchOption.TopDirectoryOnly)
-                                           .FirstOrDefault())
-                             .FirstOrDefault(d => d != null);
+        private static bool HasGroups(string dir) {
+            try {
+                return Directory.GetDirectories(dir)
+                    .Any(d => File.Exists(Path.Combine(d, "ObjectData.xml")));
             }
+            catch { return false; }
+        }
 
-            if (config == null)
-                throw new DirectoryNotFoundException(
-                    $"Could not find 'config' folder inside '{rootFolder.Path}'.");
+        /// <summary>Accepts the config folder itself, its parent (taskbar-groups), or a folder above that. Null = nothing found.</summary>
+        public static string ResolveConfigFolder(string selectedPath) {
+            if (string.IsNullOrEmpty(selectedPath) || !Directory.Exists(selectedPath)) return null;
 
-            return Task.FromResult(config.FullName);
+            if (HasGroups(selectedPath)) return selectedPath;                  // the config folder itself
+
+            string direct = Path.Combine(selectedPath, "config");              // parent of config
+            if (HasGroups(direct)) return direct;
+
+            try {                                                              // one level higher
+                foreach (var sub in Directory.GetDirectories(selectedPath)) {
+                    string c = Path.Combine(sub, "config");
+                    if (HasGroups(c)) return c;
+                }
+            }
+            catch { }
+            return null;
         }
     }
 }

@@ -232,21 +232,4 @@ internal sealed class TrayManager
         try { Process.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AppGroup.exe")); }
         catch (Exception ex) { Debug.WriteLine($"ShowOnTray: open AppGroup failed: {ex.Message}"); }
     }
-
-    // The host has no action that opens a group popup, so this one still starts AppGroup.exe.
-    // ArgumentList quotes the name, so a group name containing a quote is safe.
-    private static void OpenGroup(string name)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo
-            {
-                FileName = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "AppGroup.exe"),
-                UseShellExecute = false
-            };
-            psi.ArgumentList.Add(name);
-            Process.Start(psi);
-        }
-        catch (Exception ex) { Debug.WriteLine($"ShowOnTray: open group '{name}' failed: {ex.Message}"); }
-    }
 }

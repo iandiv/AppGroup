@@ -167,7 +167,9 @@ namespace AppGroup {
             if (ContentFrame.Content is ExtensionSettingsPage && ContentFrame.CanGoBack)
                 ContentFrame.GoBack(new SlideNavigationTransitionInfo { Effect = SlideNavigationTransitionEffect.FromRight });
         }
-        private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args) {
+        private async void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args) {
+            if (_revertingNav) return;
+
             Type target = args.IsSettingsSelected
                 ? typeof(SettingsPage)
                 : (args.SelectedItemContainer?.Tag as string) switch {
@@ -178,19 +180,27 @@ namespace AppGroup {
 
             if (ContentFrame.CurrentSourcePageType == target) return;
 
+            if (!await ConfirmLeaveEditAsync()) {
+                _revertingNav = true;
+                try { NavView.SelectedItem = NavView.MenuItems[0]; }   // highlight goes back to Home
+                finally { _revertingNav = false; }
+                return;
+            }
+
             NavigateTo(target);
         }
 
-        // Re-clicking Home while the edit page is showing doesn't raise SelectionChanged (Home is already selected).
-        private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args) {
+        private async void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args) {
             if (args.IsSettingsInvoked) return;
             string tag = args.InvokedItemContainer?.Tag as string;
 
-            if (tag == "home" && ContentFrame.Content is EditGroupPage)
-                ShowHome();
+            if (tag == "home" && ContentFrame.Content is EditGroupPage) {
+                if (await ConfirmLeaveEditAsync()) ShowHome();
+            }
             else if (tag == "extensions" && ContentFrame.Content is ExtensionSettingsPage)
                 ShowExtensionsList();
         }
+      
 
         // Back from an extension's settings page to the Extensions list.
         private void ShowExtensionsList() {
@@ -361,18 +371,7 @@ namespace AppGroup {
                         const string showPage = "__SHOW_PAGE__|";
                         if (command != null && command.StartsWith(showPage)) {
                             string page = command.Substring(showPage.Length);
-                            DispatcherQueue.TryEnqueue(() => {
-                                bool wasVisible = this.AppWindow.IsVisible;   // read before restoring
-                                if (wasVisible) {
-                                    ShowPage(page);
-                                    ShowMainNow();
-                                }
-                                else {
-                                    PreparePageEntrance(page);   // frame hidden + navigated, so no stale Home frame can show
-                                    ShowMainNow();
-                                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, PlayHomeEntrance);
-                                }
-                            });
+                            DispatcherQueue.TryEnqueue(() => RevealPage(page));
                             return (IntPtr)1;
                         }
                     }
@@ -383,6 +382,20 @@ namespace AppGroup {
             }
             return NativeMethods.DefSubclassProc(hWnd, msg, wParam, lParam);
         }
+        // Shows the main window on a page, whether it is hidden (slide-up entrance) or already visible.
+        private void RevealPage(string page) {
+            bool wasVisible = this.AppWindow.IsVisible;   // read before restoring
+            if (wasVisible) {
+                ShowPage(page);
+                ShowMainNow();
+            }
+            else {
+                PreparePageEntrance(page);   // frame hidden + navigated, so no stale Home frame can show
+                ShowMainNow();
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, PlayHomeEntrance);
+            }
+        }
+
         // Window re-shown from hidden onto Settings/Extensions/About: same slide-up as Home, no Frame transition.
         private void PreparePageEntrance(string page) {
             var frameVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(ContentFrame);
@@ -427,7 +440,7 @@ namespace AppGroup {
                 _ = ExtensionUpdateChecker.CheckAllAsync();   // fills the badge on the Extensions item; runs in the background
 
                 var updateInfo = await UpdateChecker.CheckForUpdatesAsync();
-                if (updateInfo.UpdateAvailable && this.Content?.XamlRoot != null)
+                if (updateInfo.UpdateAvailable)
                     await ShowUpdateDialogAsync(updateInfo);
             }
             catch (Exception ex) {
@@ -437,8 +450,6 @@ namespace AppGroup {
 
         private async Task ShowUpdateDialogAsync(UpdateChecker.UpdateInfo updateInfo) {
             try {
-                if (this.Content?.XamlRoot == null) return;
-
                 const string hero = @"
 <StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
             xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
@@ -447,7 +458,7 @@ namespace AppGroup {
         <Ellipse Fill='{ThemeResource AccentFillColorDefaultBrush}' Opacity='0.18'/>
         <FontIcon Glyph='&#xE896;' FontSize='28' Foreground='{ThemeResource AccentTextFillColorPrimaryBrush}'/>
     </Grid>
-    <TextBlock Text='A fresh update is ready!' FontSize='18' FontWeight='SemiBold' HorizontalAlignment='Center'/>
+    <TextBlock Text='AppGroup has a fresh update ready!' FontSize='18' FontWeight='SemiBold' HorizontalAlignment='Center'/>
     <TextBlock Text='Get the latest improvements and fixes in just a couple of clicks.'
                FontSize='12' Opacity='0.7' TextAlignment='Center' TextWrapping='Wrap' HorizontalAlignment='Center'/>
     <StackPanel Orientation='Horizontal' Spacing='8' HorizontalAlignment='Center' Margin='0,4,0,0'>
@@ -466,8 +477,9 @@ namespace AppGroup {
                 ((TextBlock)content.FindName("CurrentVer")).Text = updateInfo.CurrentVersion?.ToString() ?? "";
                 ((TextBlock)content.FindName("LatestVer")).Text = updateInfo.LatestVersion?.ToString() ?? "";
 
-                bool download = await CustomDialog.ShowAsync(
-                    this.Content.XamlRoot, "Update Available", content, "Maybe later", "Update now", card: false);
+                // Visible window: ContentDialog. Hidden (--silent start): its own DialogWindow, so the prompt is not lost.
+                bool download = await DialogService.ShowAsync(
+                    this, "Update Available", content, "Maybe later", "Update now", card: false);
 
                 if (download) {
                     if (!UpdateChecker.CanSelfUpdate || updateInfo.DownloadUrl.Length == 0) {
@@ -475,7 +487,7 @@ namespace AppGroup {
                     }
                     else {
                         _ = UpdateChecker.StartDownloadAsync(updateInfo);   // sets IsDownloading before About loads
-                        ShowAbout();
+                        RevealPage("about");   // also brings the window up if the prompt came from a hidden start
                     }
                 }
             }
@@ -483,6 +495,7 @@ namespace AppGroup {
                 Debug.WriteLine($"Error showing update dialog: {ex.Message}");
             }
         }
+
         private void SetWindowIcon() {
             try {
                 IntPtr hWnd = WindowNative.GetWindowHandle(this);
@@ -546,6 +559,14 @@ namespace AppGroup {
             this.AppWindow.IsShownInSwitchers = false;
         }
         private void SafeModeRestart_Click(object sender, RoutedEventArgs e) => ExtensionsPage.RestartApp();
+        private bool _revertingNav;   // true while we put the nav selection back after "Stay"
+
+        // True when leaving is fine: not on the edit page, nothing in it, or the user chose Leave.
+        private async Task<bool> ConfirmLeaveEditAsync() {
+            if (ContentFrame.Content is not EditGroupPage page || !page.HasUnsavedItems) return true;
+            return await CustomDialog.ConfirmAsync(this.Content.XamlRoot, "Unsaved changes",
+                "This group has items that haven't been saved. Leave without saving?", "Leave", "Stay");
+        }
 
         private void BringEditWindowToFront(IntPtr hWnd) {
             try {

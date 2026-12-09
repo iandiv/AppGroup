@@ -92,7 +92,7 @@ namespace AppGroup {
         // What the install / update dialog shows when it is done. Shared by Install_Click and UpdateExtensionAsync.
         internal static CustomDialog.DialogOutcome ToOutcome(ExtPackageInfo pkg, ExtInstallResult r) {
             var ext = ExtensionManager.Get(pkg.Id);
-            string description = string.IsNullOrEmpty(r.Warning) ? null : r.Warning;  
+            string description = string.IsNullOrEmpty(r.Warning) ? null : r.Warning;
             return r.Success
                 ? new CustomDialog.DialogOutcome(
                     r.RestartRequired ? "Extension updated" : "Extension installed", r.Message,
@@ -167,7 +167,10 @@ namespace AppGroup {
             Refresh();
         }
 
-        internal static void RestartApp() {
+        internal static void RestartApp() => RestartApp(false);
+
+        // silent: start the new copy with --silent (a restart from a silent session must not open the main window)
+        internal static void RestartApp(bool silent) {
             try {
                 string exe = Environment.ProcessPath;
                 string dir = Path.GetDirectoryName(exe);
@@ -177,7 +180,7 @@ namespace AppGroup {
                 // Starting the new copy from here could clash with a single-instance check.
                 Process.Start(new ProcessStartInfo("powershell.exe",
                     $"-NoProfile -WindowStyle Hidden -Command \"Wait-Process -Id {Environment.ProcessId} -ErrorAction SilentlyContinue; " +
-                    $"Start-Process -FilePath '{Q(exe)}' -WorkingDirectory '{Q(dir)}'\"") {
+                    $"Start-Process -FilePath '{Q(exe)}' -WorkingDirectory '{Q(dir)}'{(silent ? " -ArgumentList '--silent'" : "")}\"") {
                     UseShellExecute = false,
                     CreateNoWindow = true
                 });

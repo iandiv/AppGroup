@@ -466,28 +466,34 @@ namespace AppGroup {
         }
 
         private static Rectangle GetNonTransparentBounds(Bitmap bmp) {
-            int minX = bmp.Width, minY = bmp.Height, maxX = -1, maxY = -1;
+            int w = bmp.Width, h = bmp.Height;
+            int minX = w, minY = h, maxX = -1, maxY = -1;
+            var data = bmp.LockBits(new Rectangle(0, 0, w, h),
+                System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             try {
-                for (int y = 0; y < bmp.Height; y++) {
-                    for (int x = 0; x < bmp.Width; x++) {
-                        if (bmp.GetPixel(x, y).A > 15) {
-                            if (x < minX) minX = x;
-                            if (x > maxX) maxX = x;
-                            if (y < minY) minY = y;
-                            if (y > maxY) maxY = y;
+                unsafe {
+                    byte* basePtr = (byte*)data.Scan0.ToPointer();
+                    for (int y = 0; y < h; y++) {
+                        byte* row = basePtr + y * data.Stride;
+                        for (int x = 0; x < w; x++) {
+                            if (row[x * 4 + 3] > 15) {
+                                if (x < minX) minX = x;
+                                if (x > maxX) maxX = x;
+                                if (y < minY) minY = y;
+                                if (y > maxY) maxY = y;
+                            }
                         }
                     }
                 }
             }
-            catch { }
+            finally { bmp.UnlockBits(data); }
 
-            if (maxX < minX || maxY < minY)
-                return new Rectangle(0, 0, bmp.Width, bmp.Height);
-
+            if (maxX < minX || maxY < minY) return new Rectangle(0, 0, w, h);
             return new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1);
         }
 
-        
+
         private static Bitmap FitImageToSquare(Bitmap originalImage, int size) {
             try {
                 Rectangle contentBounds = GetNonTransparentBounds(originalImage);
@@ -854,8 +860,12 @@ namespace AppGroup {
                                     iconBitmap = ExtractIconWithoutArrow(targetPath);
                                 }
                                 if (iconBitmap == null) {
-                                    Icon icon = Icon.ExtractAssociatedIcon(filePath);
-                                    iconBitmap = icon.ToBitmap();
+                                    // Same source the Add items dialog uses: no shortcut arrow, full size
+                                    iconBitmap = ExtractAppIconViaShellFactory(filePath, 256);
+                                }
+                                if (iconBitmap == null) {
+                                    Icon icon = Icon.ExtractAssociatedIcon(filePath);   // last resort only
+                                    iconBitmap = icon?.ToBitmap();
                                 }
                             }
                         }
@@ -1397,8 +1407,11 @@ namespace AppGroup {
                         g.ReleaseHdc(hdc);
                     }
                 }
-
                 NativeMethods.DestroyIcon(hIcon);
+
+                // The shell can return a small icon centered on the 256 canvas: crop the padding and refit
+                var fitted = FitImageToSquare(bmp, 256);
+                if (fitted != null) { bmp.Dispose(); return fitted; }
                 return bmp;
             }
             catch (Exception ex) {

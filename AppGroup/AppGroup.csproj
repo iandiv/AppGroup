@@ -3,10 +3,10 @@
 		<OutputType>WinExe</OutputType>
 		<TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
 		<!-- Version is set automatically from git tags via Target below, fallback to 1.0.0 -->
-		<ReleaseVersion>1.6.0</ReleaseVersion>
-		<AssemblyVersion>1.6.0.0</AssemblyVersion>
-		<FileVersion>1.6.0.0</FileVersion>
-		<Version>1.6.0</Version>
+		<ReleaseVersion>2.0.0</ReleaseVersion>
+		<AssemblyVersion>2.0.0.0</AssemblyVersion>
+		<FileVersion>2.0.0.0</FileVersion>
+		<Version>2.0.0</Version>
 		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
 		<RootNamespace>AppGroup</RootNamespace>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
@@ -99,7 +99,7 @@
 		<PackageReference Include="Interop.IWshRuntimeLibrary" Version="1.0.1" />
 		<PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7175" />
 		<PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250228001">
-			
+
 
 			<TreatAsUsed>true</TreatAsUsed>
 		</PackageReference>
@@ -158,9 +158,9 @@
 		</EmbeddedResource>
 	</ItemGroup>
 	<ItemGroup>
-	  <Page Update="ExtensionSettingsPage.xaml">
-	    <Generator>MSBuild:Compile</Generator>
-	  </Page>
+		<Page Update="ExtensionSettingsPage.xaml">
+			<Generator>MSBuild:Compile</Generator>
+		</Page>
 	</ItemGroup>
 	<ItemGroup>
 		<Page Update="DialogWindow.xaml">
@@ -216,5 +216,63 @@
 			  DestinationFiles="@(_ExtFile->'%(Dest)%(Filename)%(Extension)')"
 			  SkipUnchangedFiles="true" />
 	</Target>
-	
+
+	<!-- XAML resource folder of each extension (<Name>.Extension\*.xbf) goes next to AppGroup.exe.
+	     Extensions with a compiled XAML window (FolderPopup, NestedGroups) cannot load without it. -->
+	<Target Name="CopyExtensionResources" AfterTargets="CopyExtensions" Condition="'@(ExtensionDll)' != ''">
+		<ItemGroup>
+			<_ExtRes Include="%(_Ext.ExtDir)%(_Ext.Filename)\**\*">
+				<Dest>$(OutDir)%(_Ext.Filename)\</Dest>
+			</_ExtRes>
+		</ItemGroup>
+		<Copy SourceFiles="@(_ExtRes)"
+			  DestinationFiles="@(_ExtRes->'%(Dest)%(RecursiveDir)%(Filename)%(Extension)')"
+			  SkipUnchangedFiles="true" />
+	</Target>
+
+	<!-- Extensions that ship with AppGroup but start turned off. The host reads "enabled" from
+	     Extension\<id>\settings.json. An existing file is never overwritten, so a user's choice
+	     (or your own toggle while developing) is kept. The .agx has no settings.json, so installing
+	     the extension from its package is enabled by default. -->
+	<ItemGroup>
+		<DisabledByDefault Include="HoverOpen" />
+	</ItemGroup>
+	<Target Name="DisableByDefault" AfterTargets="CopyExtensions">
+		<WriteLinesToFile File="$(OutDir)Extension\%(DisabledByDefault.Identity)\settings.json"
+						  Lines='{ "enabled": false, "groups": {} }'
+						  Overwrite="true"
+						  Condition="!Exists('$(OutDir)Extension\%(DisabledByDefault.Identity)\settings.json')" />
+	</Target>
+
+	<!-- Publish only copies what it knows about, so bring the Extension folder (dlls, jsons,
+	     settings.json) and each extension's XAML resource folder from the build output into the publish folder. -->
+	<Target Name="PublishExtensions" AfterTargets="Publish">
+		<ItemGroup>
+			<_PubExt Include="$(OutDir)Extension\**\*.*" />
+			<_PubRes Include="$(OutDir)*.Extension\**\*.*" />
+		</ItemGroup>
+		<Copy SourceFiles="@(_PubExt)"
+			  DestinationFiles="@(_PubExt->'$(PublishDir)Extension\%(RecursiveDir)%(Filename)%(Extension)')"
+			  SkipUnchangedFiles="true" />
+		<Copy SourceFiles="@(_PubRes)"
+			  DestinationFiles="@(_PubRes->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
+			  SkipUnchangedFiles="true" />
+	</Target>
+
+	<!-- The extension projects flag their .json/.xaml/.png with CopyToOutputDirectory, so MSBuild also drops them next to
+	     AppGroup.exe. The host only reads Extension\<id>\, so those copies are unused duplicates: delete them (build and publish).
+	     Only top-level files of these patterns are removed; the <Name>.Extension\ resource folders are untouched. -->
+	<Target Name="CleanExtensionDuplicates" AfterTargets="CopyExtensions">
+		<ItemGroup>
+			<_DupExt Include="$(OutDir)*.Extension.json;$(OutDir)*.Extension.*.xaml;$(OutDir)*.Extension.png" />
+		</ItemGroup>
+		<Delete Files="@(_DupExt)" ContinueOnError="true" />
+	</Target>
+	<Target Name="CleanExtensionDuplicatesPublish" AfterTargets="PublishExtensions">
+		<ItemGroup>
+			<_DupPub Include="$(PublishDir)*.Extension.json;$(PublishDir)*.Extension.*.xaml;$(PublishDir)*.Extension.png" />
+		</ItemGroup>
+		<Delete Files="@(_DupPub)" ContinueOnError="true" />
+	</Target>
+
 </Project>

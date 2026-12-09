@@ -2942,8 +2942,7 @@ Background=""Transparent""
         }
 
         private void ShowErrorDialog(string message) {
-            var dialog = new DialogWindow("Error", message);
-            _ = dialog.ShowDialogAsync();
+            DialogService.ShowError(message);
         }
 
         //private MenuFlyout CreateItemFlyout() {

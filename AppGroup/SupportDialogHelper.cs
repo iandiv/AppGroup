@@ -1,4 +1,5 @@
 ﻿using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
@@ -33,10 +34,27 @@ namespace AppGroup {
             startupTimer.Interval = TimeSpan.FromMilliseconds(1000);
             startupTimer.Tick += (s, e) => {
                 startupTimer.Stop();
-                CheckUsageAndShowDialog();
-                _checkPerformed = true;
+                RunWhenVisible();
             };
             startupTimer.Start();
+        }
+
+        // The launch only counts (and the dialog only shows) once the user can see the main window.
+        // A --silent start leaves it hidden, so wait until it is first shown instead of spending the nth launch unseen.
+        private void RunWhenVisible() {
+            if (_checkPerformed) return;
+            if (_ownerWindow.AppWindow.IsVisible) {
+                _checkPerformed = true;
+                CheckUsageAndShowDialog();
+                return;
+            }
+            void OnChanged(AppWindow sender, AppWindowChangedEventArgs args) {
+                if (!args.DidVisibilityChange || !sender.IsVisible || _checkPerformed) return;
+                sender.Changed -= OnChanged;
+                _checkPerformed = true;
+                _ownerWindow.DispatcherQueue.TryEnqueue(CheckUsageAndShowDialog);
+            }
+            _ownerWindow.AppWindow.Changed += OnChanged;
         }
 
        

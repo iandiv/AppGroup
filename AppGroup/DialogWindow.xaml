@@ -7,35 +7,41 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
-    Title="DialogWindow">
+    Title="AppGroup">
 
-    <Window.SystemBackdrop>
-        <MicaBackdrop />
-    </Window.SystemBackdrop>
-
-    <Grid Padding="20" RowSpacing="12">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <TextBlock x:Name="TitleText"
-                   Grid.Row="0"
-                   Style="{StaticResource SubtitleTextBlockStyle}"/>
-
-        <TextBlock x:Name="MessageText"
-                   Grid.Row="1"
-                   TextWrapping="Wrap"
-                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-
-        <Button x:Name="OkButton"
-                Grid.Row="2"
-                Content="OK"
-                Padding="30,5,30,5"
-                Style="{StaticResource AccentButtonStyle}"
-                HorizontalAlignment="Right"
-                Click="OkButton_Click"/>
+    <!-- Same layout as CustomDialog.Shell: header with title + X, card/body host, Cancel/Confirm buttons. -->
+    <!-- Opaque base like a ContentDialog's own background; the layer brush on top gives the same gray as CustomDialog. -->
+    <Grid x:Name="Root" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <StackPanel x:Name="Shell" Spacing="10" HorizontalAlignment="Stretch" VerticalAlignment="Top"
+                Background="{ThemeResource LayerOnMicaBaseAltFillColorSecondaryBrush}">
+            <Grid x:Name="HeaderGrid" Padding="10,0,5,0" Background="Transparent"
+              PointerPressed="HeaderGrid_PointerPressed" PointerMoved="HeaderGrid_PointerMoved"
+              PointerReleased="HeaderGrid_PointerReleased" PointerCaptureLost="HeaderGrid_PointerCaptureLost">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TitleText" FontSize="20" FontWeight="SemiBold" Margin="10"
+                       TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button x:Name="CloseButton" Grid.Column="1" Background="Transparent" Height="35"
+                    BorderThickness="0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Click="CloseButton_Click">
+                    <FontIcon Glyph="&#xE711;" FontSize="15"/>
+                </Button>
+            </Grid>
+            <StackPanel x:Name="BodyPanel" Padding="15,0,15,15">
+                <Border x:Name="CardHost" CornerRadius="5" Padding="10" BorderThickness="1"
+                    Background="{ThemeResource CardBackgroundFillColorDefault}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                <StackPanel x:Name="Buttons" Margin="0,30,0,0" Orientation="Horizontal" Spacing="8"
+                        HorizontalAlignment="Right">
+                    <Button x:Name="CancelButton" MinWidth="90" Style="{StaticResource DefaultButtonStyle}"
+                        Click="CancelButton_Click"/>
+                    <Button x:Name="ConfirmButton" MinWidth="90" Style="{StaticResource AccentButtonStyle}"
+                        Click="ConfirmButton_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
     </Grid>
 
 </Window>

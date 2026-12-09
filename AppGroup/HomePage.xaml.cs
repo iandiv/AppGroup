@@ -37,7 +37,6 @@ namespace AppGroup {
 
         public HomePage() {
             InitializeComponent();
-            Loaded += (_, _) => ShowSafeModeDialog();
             GroupItems = new ObservableCollection<GroupItem>();
             GroupListView.ItemsSource = GroupItems;
 
@@ -78,17 +77,8 @@ namespace AppGroup {
             base.OnNavigatedFrom(e);
             ExtensionManager.Faulted -= OnExtFaulted;
         }
-        private static bool _safeModeShown;   // once per app run; the page is cached and Loaded fires on every visit
 
-        private async void ShowSafeModeDialog() {
-            if (!ExtensionManager.SafeMode || _safeModeShown || XamlRoot == null) return;
-            _safeModeShown = true;
-            bool restart = await CustomDialog.ShowAsync(XamlRoot, "Extensions are turned off",
-                CustomDialog.Hero("\uE7BA", "caution", "AppGroup didn't close properly last time",
-                                  "Extensions are disabled for this session. Restart to turn them back on."),
-                "Later", "Restart", card: false);
-            if (restart) ExtensionsPage.RestartApp();
-        }
+     
         private void SearchTextBox_TextChanged(object sender, TextChangedEventArgs e) {
             debounceTimer.Stop();
             debounceTimer.Start();

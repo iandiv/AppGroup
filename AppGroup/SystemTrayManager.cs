@@ -254,9 +254,12 @@ namespace AppGroup {
                 IntPtr hwnd = NativeMethods.FindWindow(null, "App Group");
                 if (hwnd != IntPtr.Zero)
                     NativeMethods.SendString(hwnd, "__SHOW_PAGE__|" + page);
+                else
+                    DialogService.ShowError($"AppGroup couldn't open the {page} page because its window isn't available. Try restarting AppGroup.");
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Error showing page '{page}': {ex.Message}");
+                DialogService.ShowError($"AppGroup couldn't open the {page} page: {ex.Message}");
             }
         }
 

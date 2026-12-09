@@ -19,6 +19,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
@@ -501,7 +502,13 @@ namespace AppGroup {
 
                                 if (string.IsNullOrWhiteSpace(icon) || !File.Exists(icon))
                                     icon = await IconCache.GetIconPathAsync(resolvedPath);
-
+                                if (ExeFiles.Any(f => string.Equals(f.FilePath, resolvedPath, StringComparison.OrdinalIgnoreCase))) {
+                                    string? copy = MakeUniqueCopy(resolvedPath);
+                                    if (copy == null) continue;
+                                    resolvedPath = copy;
+                                    displayName = Path.GetFileName(copy);
+                                    icon = await IconCache.GetIconPathAsync(copy);
+                                }
                                 ExeFiles.Add(new ExeFileModel {
                                     FileName = displayName,
                                     Icon = icon,
@@ -511,6 +518,7 @@ namespace AppGroup {
                             }
                         }
                         else if (item is StorageFolder folder) {
+                            if (ExeFiles.Any(f => string.Equals(f.FilePath, folder.Path, StringComparison.OrdinalIgnoreCase))) continue;
                             string icon = await IconCache.GetFolderIconPathAsync(folder.Path);
                             ExeFiles.Add(new ExeFileModel {
                                 FileName = folder.Name,
@@ -1046,7 +1054,14 @@ namespace AppGroup {
                 try {
                     var have = new HashSet<string>(ExeFiles.Select(f => f.FilePath), StringComparer.OrdinalIgnoreCase);
                     foreach (var m in models) {
-                        if (m == null || !have.Add(m.FilePath)) continue;
+                        if (m == null) continue;
+                        if (!have.Add(m.FilePath)) {
+                            string? copy = MakeUniqueCopy(m.FilePath);
+                            var c = copy == null ? null : await PrepareItemAsync(copy, m.Tooltip, null, null);
+                            if (c == null || !have.Add(c.FilePath)) continue;
+                            ExeFiles.Add(c);
+                            continue;
+                        }
                         ExeFiles.Add(m);
                     }
                 }
@@ -1838,12 +1853,73 @@ namespace AppGroup {
         private async Task<bool> AddItemCoreAsync(string path, string? tooltip, string? args, string? iconOverride) {
             var model = await PrepareItemAsync(path, tooltip, args, iconOverride);
             if (model == null) return false;
-            if (ExeFiles.Any(f => string.Equals(f.FilePath, model.FilePath, StringComparison.OrdinalIgnoreCase))) return false;   // Save would throw on duplicates
+            if (ExeFiles.Any(f => string.Equals(f.FilePath, model.FilePath, StringComparison.OrdinalIgnoreCase))) {
+                string? copy = MakeUniqueCopy(model.FilePath);
+                if (copy == null) return false;   // folder, place, group: still skipped
+                model = await PrepareItemAsync(copy, tooltip, args, iconOverride);
+                if (model == null) return false;
+            }
             ExeFiles.Add(model);
             RefreshListViewState();
             return true;
         }
+        // The same program added again: give it its own shortcut, so it has its own key (and its own args, tooltip, icon).
+        // Files only: folders, places and groups keep the "skip duplicate" behavior.
+        private static string? MakeUniqueCopy(string path) {
+            try {
+                if (!File.Exists(path) || ShellPlaces.IsPlace(path) || IsGroupShortcut(path)) return null;
 
+                string folder = Path.Combine(AppPaths.BaseDataPath, "StartAppShortcuts");
+                Directory.CreateDirectory(folder);
+
+                string baseName = Path.GetFileNameWithoutExtension(path);
+                string ext = Path.GetExtension(path);
+                bool copyFile = ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase)
+                             || ext.Equals(".url", StringComparison.OrdinalIgnoreCase);   // copied as is: keeps target, args and icon
+                string newExt = copyFile ? ext : ".lnk";                                   // anything else gets a new shortcut
+
+                for (int n = 2; n < 1000; n++) {
+                    string name = $"{baseName} ({n})";
+                    string target = Path.Combine(folder, name + newExt);
+
+                    // taken under either extension, so "X (2).lnk" and "X (2).url" never end up side by side
+                    if (File.Exists(Path.Combine(folder, name + ".lnk")) || File.Exists(Path.Combine(folder, name + ".url")))
+                        continue;
+
+                    if (copyFile) File.Copy(path, target, overwrite: false);
+                    else ShellInterop.CreateFileShortcut(path, name);   // writes <name>.lnk in the same folder
+                    return target;
+                }
+            }
+            catch (Exception ex) { Debug.WriteLine($"MakeUniqueCopy '{path}': {ex.Message}"); }
+            return null;
+        }// Deletes "<name> (n).lnk/.url" copies in StartAppShortcuts that no group uses any more.
+         // Runs after Save, so the group just saved is already in groups.json. Any doubt (unreadable json) = delete nothing.
+        private static readonly Regex CopyNamePattern = new(@" \(\d+\)\.(lnk|url)$", RegexOptions.IgnoreCase);
+
+        private static void CleanupUnusedCopies() {
+            try {
+                string folder = Path.Combine(AppPaths.BaseDataPath, "StartAppShortcuts");
+                string json = JsonConfigHelper.GetDefaultConfigPath();
+                if (!Directory.Exists(folder) || !File.Exists(json)) return;
+
+                var root = JsonNode.Parse(File.ReadAllText(json))?.AsObject();
+                if (root == null) return;
+
+                var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var group in root) {
+                    if (group.Value?["path"] is JsonObject paths)
+                        foreach (var p in paths) used.Add(p.Key);
+                }
+
+                foreach (string file in Directory.EnumerateFiles(folder)) {
+                    if (!CopyNamePattern.IsMatch(file) || used.Contains(file)) continue;
+                    try { File.Delete(file); }
+                    catch (Exception ex) { Debug.WriteLine($"Copy cleanup '{file}': {ex.Message}"); }   // in use or locked: next Save tries again
+                }
+            }
+            catch (Exception ex) { Debug.WriteLine($"CleanupUnusedCopies: {ex.Message}"); }   // parse failed: nothing deleted
+        }
 
         private void ExeListView_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) {
             if (args.DropResult == DataPackageOperation.Move
@@ -2160,6 +2236,7 @@ namespace AppGroup {
        showLabels, labelSize, labelPosition, headerPosition, layout, _legacyShowOnTray, sortMode, paths, openDirectly: OpenDirectlySwitch.IsOn,
        iconSize: iconSize);
                     SaveExtensionValues();   // stores the extension fields, then tells the extensions
+                    CleanupUnusedCopies();
                     Program.SyncGroupJumpLists();   // so a newly pinned icon already has its jump list
                     // clean up the field-level tempIcon
                     if (!string.IsNullOrEmpty(tempIcon) && File.Exists(tempIcon)) {

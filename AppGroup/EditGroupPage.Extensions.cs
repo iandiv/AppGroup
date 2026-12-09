@@ -89,7 +89,7 @@ namespace AppGroup {
                 _elementSlotsRegistered = true;
             }
 
-            _elementHost.ItemAdder = AddExternalItemAsync;   // ElementContext.AddItemAsync 
+            _elementHost.ItemAdder = AddItemFromExtensionAsync;   // ElementContext.AddItemAsync 
             _elementHost.WindowHandle = _owner.Hwnd;         // ElementContext.WindowHandle
 
             _pendingValues.Clear();

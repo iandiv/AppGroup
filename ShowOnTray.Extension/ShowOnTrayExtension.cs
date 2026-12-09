@@ -5,8 +5,6 @@ using Microsoft.UI.Xaml.Controls;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using System.Diagnostics;
-using Microsoft.UI.Xaml;
 namespace ShowOnTray;
 
 // Background extension: it handles no item kinds ("handles": []), so the host never calls ShowAsync.

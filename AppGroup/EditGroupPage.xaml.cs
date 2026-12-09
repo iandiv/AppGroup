@@ -1780,6 +1780,21 @@ namespace AppGroup {
         internal Task<bool> AddExternalItemAsync(string path, string? tooltip, string? args) =>
             AddItemCoreAsync(path, tooltip, args, null);
 
+        internal async Task<bool> AddItemFromExtensionAsync(string path, string? tooltip, string? args) {
+            bool added = await AddItemCoreAsync(path, tooltip, args, null);
+            if (!added) {   // ElementContext.AddItemAsync returns false without saying why: the Debug output does
+                string why;
+                try {
+                    why = string.IsNullOrWhiteSpace(path) ? "blank path"
+                          : !File.Exists(path) && !Directory.Exists(path) ? "path not found"
+                          : "already in the group, or an error (see the lines above)";
+                }
+                catch (Exception ex) { why = ex.Message; }
+                Debug.WriteLine($"AddExternalItem: '{path}' not added: {why}");
+            }
+            return added;
+        }
+
         // iconOverride: a ready icon file (e.g. a shell place's own icon); null = work it out from the path as before
         // Builds the row (icon work included) but does not touch ExeFiles, so several can run at once
         private async Task<ExeFileModel?> PrepareItemAsync(string path, string? tooltip, string? args, string? iconOverride) {

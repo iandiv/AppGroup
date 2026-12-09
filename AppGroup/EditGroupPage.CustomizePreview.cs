@@ -227,6 +227,7 @@ namespace AppGroup {
         // ───────────── preview ─────────────
 
         private void UpdateCustomizePreview() {
+            if (!_customizeOpen) return;
             if (!_customizeOpen || PreviewGrid == null) return;
 
             // Same rules as save + PopupWindow.ApplyGroupLayout

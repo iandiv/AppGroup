@@ -787,6 +787,8 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
                                 if (e.get_CachedControlType(out int type) != 0 || type != 50000) continue;
                                 e.get_CachedName(out string? name);
                                 e.get_CachedAutomationId(out string? id);
+                                if (id != null && (id.Contains("SystemTrayIcon", StringComparison.OrdinalIgnoreCase)
+                                                || id.Contains("NotifyItemIcon", StringComparison.OrdinalIgnoreCase))) continue;   // tray icons share the group's name
                                 if (e.get_CachedBoundingRectangle(out RECT r) != 0 || r.Right <= r.Left || r.Bottom <= r.Top) continue;
                                 res.Add(new Button(name ?? "", id ?? "", r, dpi, e));
                                 e = null;   // ownership moves to the button; Layout releases what no overlay kept

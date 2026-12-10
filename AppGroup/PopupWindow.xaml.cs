@@ -959,23 +959,20 @@ namespace AppGroup {
             _itemTemplateWithLabel = (DataTemplate)XamlReader.Load(
                 $@"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
     xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
-   <Grid VerticalAlignment=""Center"" HorizontalAlignment=""Center""
+<Grid VerticalAlignment=""Center"" HorizontalAlignment=""Center""
       Width=""{BUTTON_SIZE_WITH_LABEL}"" Height=""{BUTTON_SIZE_WITH_LABEL}""
       Background=""Transparent"" ToolTipService.ToolTip=""{{Binding ToolTip}}"">
     {HotBg}
     <StackPanel VerticalAlignment=""Center"" HorizontalAlignment=""Center""
-          Width=""{BUTTON_SIZE_WITH_LABEL}"" Height=""{BUTTON_SIZE_WITH_LABEL}"">
- Background=""Transparent""
-          ToolTipService.ToolTip=""{{Binding ToolTip}}"">
-          <Grid>
+                Width=""{BUTTON_SIZE_WITH_LABEL}"" Height=""{BUTTON_SIZE_WITH_LABEL}"">
         <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
                Stretch=""Uniform"" HorizontalAlignment=""Center"" Margin=""4,6,4,2"" />
-        {BadgeDot}
-    </Grid>
         <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fontSize}""
                    TextTrimming=""CharacterEllipsis"" TextAlignment=""Center""
                    HorizontalAlignment=""Center"" MaxWidth=""{BUTTON_SIZE_WITH_LABEL - 4}"" Opacity=""0.9"" />
-  </StackPanel></Grid>
+    </StackPanel>
+    {BadgeDot}
+</Grid>
 </DataTemplate>");
 
             _panelTemplateWithLabel = (ItemsPanelTemplate)XamlReader.Load(
@@ -988,19 +985,18 @@ namespace AppGroup {
             </ItemsPanelTemplate>");
             int EFFECTIVE_BUTTON_HEIGHT_HORIZONTAL = BUTTON_HEIGHT_HORIZONTAL_LABEL + (BUTTON_MARGIN * 2);
             _itemTemplateHorizontalLabel = (DataTemplate)XamlReader.Load(
-      $@"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
+                $@"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
 xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 <Grid Width=""{BUTTON_WIDTH_HORIZONTAL_LABEL}"" Height=""{BUTTON_HEIGHT_HORIZONTAL_LABEL}""
-Background=""Transparent""
-      ToolTipService.ToolTip=""{{Binding ToolTip}}"">
-{HotBg}
+      Background=""Transparent"" ToolTipService.ToolTip=""{{Binding ToolTip}}"">
+    {HotBg}
     <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"" HorizontalAlignment=""Left"">
-        <Grid>
+        <Grid Height=""{BUTTON_HEIGHT_HORIZONTAL_LABEL}"">
             <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
                    Stretch=""Uniform"" VerticalAlignment=""Center"" Margin=""8,0,8,0"" />
             {BadgeDot}
         </Grid>
-            <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fontSize}""
+        <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fontSize}""
                    TextTrimming=""CharacterEllipsis"" VerticalAlignment=""Center""
                    Margin=""5,0,0,0""
                    MaxWidth=""{BUTTON_WIDTH_HORIZONTAL_LABEL - ICON_SIZE - 12 - 6}"" Opacity=""0.9"" />

@@ -69,7 +69,7 @@
                     </FontIcon>
                     <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
-                            <MenuFlyoutItem Text="Uninstall" Click="Uninstall_Click">
+                            <MenuFlyoutItem x:Name="UninstallItem" Text="Uninstall" Click="Uninstall_Click">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE74D;"/>
                                 </MenuFlyoutItem.Icon>

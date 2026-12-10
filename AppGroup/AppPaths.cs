@@ -24,5 +24,9 @@ namespace AppGroup {
                 return path;
             }
         }
+
+        // Writable extension data: settings.json, runtime markers/logs and extensions installed from an .agx.
+        // The shipped Extension folder next to the exe is read-only once installed under Program Files.
+        public static string ExtensionDataPath => Path.Combine(BaseDataPath, "Extension");
     }
 }

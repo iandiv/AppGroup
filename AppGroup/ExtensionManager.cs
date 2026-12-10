@@ -58,7 +58,12 @@ internal sealed class ExtensionEntry {
     public bool Enabled = true;
     public IAppGroupExtension? Instance;
     public string DllPath => Path.Combine(Dir, DllBase + ".dll");
-    public string SettingsFile => Path.Combine(Dir, "settings.json");
+    public bool Bundled;   // lives in the shipped (read-only) Extension folder
+    public string SettingsFile => Path.Combine(ExtensionManager.UserRoot, Path.GetFileName(Dir), "settings.json");
+    /// <summary>XAML/dependency resource folder. Next to the exe when shipped or portable, else under the user folder (the exe folder is read-only).</summary>
+    public string ResDir => Bundled || AppPaths.UsePortableMode
+        ? Path.Combine(AppContext.BaseDirectory, DllBase)
+        : Path.Combine(ExtensionManager.UserRoot, ".res", DllBase);
     public string[] Decorates = Array.Empty<string>();
     public string[] Intercepts = Array.Empty<string>();
     public string[] Capabilities = Array.Empty<string>();
@@ -69,8 +74,11 @@ internal static class ExtensionManager {
     public const int ContractVersion = 1;
     /// <summary>Name of the extension that was running when the last session died (it is now disabled). Null when nobody was blamed.</summary>
     public static string? BlamedName { get; private set; }
+    /// <summary>Shipped extensions (read-only at runtime).</summary>
     public static string Root => Path.Combine(AppContext.BaseDirectory, "Extension");
-    private static string Pending => Path.Combine(Root, ".pending");
+    /// <summary>Writable: settings.json, markers, logs and extensions installed from an .agx.</summary>
+    public static string UserRoot => AppPaths.ExtensionDataPath;
+    private static string Pending => Path.Combine(UserRoot, ".pending");
 
     private static volatile Dictionary<string, ExtensionEntry> _all = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, byte> _loadedIds = new(StringComparer.OrdinalIgnoreCase);
@@ -106,8 +114,8 @@ internal static class ExtensionManager {
 
     /// <summary>True when the previous session ended without a clean Shutdown() and no extension could be blamed: extensions are not loaded this session.</summary>
     public static bool SafeMode { get; private set; }
-    private static string RunningMarker => Path.Combine(Root, ".running");
-    private static string ActiveMarker => Path.Combine(Root, ".active");
+    private static string RunningMarker => Path.Combine(UserRoot, ".running");
+    private static string ActiveMarker => Path.Combine(UserRoot, ".active");
 
     // ── active scope: which extension is the host calling right now ──
 
@@ -180,7 +188,7 @@ internal static class ExtensionManager {
 
     private static void OpenMarker() {
         try {
-            Directory.CreateDirectory(Root);
+            Directory.CreateDirectory(UserRoot);
             var fs = new FileStream(ActiveMarker, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
             fs.SetLength(256);
             var mmf = MemoryMappedFile.CreateFromFile(fs, null, 256, MemoryMappedFileAccess.ReadWrite,
@@ -249,7 +257,7 @@ internal static class ExtensionManager {
         // The runtime still ends the process after this one; it can only record who was to blame.
         AppDomain.CurrentDomain.UnhandledException += (_, e) => {
             try {
-                File.AppendAllText(Path.Combine(Root, "watchdog.log"),
+                File.AppendAllText(Path.Combine(UserRoot, "watchdog.log"),
      $"{DateTime.Now:HH:mm:ss.fff} UNHANDLED {e.ExceptionObject}{Environment.NewLine}");
             }
             catch { }
@@ -303,7 +311,7 @@ internal static class ExtensionManager {
                 try {
                     string all, trace;
                     lock (_active) { all = string.Join(",", _active); trace = _activeTrace ?? ""; }
-                    File.AppendAllText(Path.Combine(Root, "watchdog.log"),
+                    File.AppendAllText(Path.Combine(UserRoot, "watchdog.log"),
                         $"{DateTime.Now:HH:mm:ss.fff} blamed={id} activeFor={now - since}ms uiSilent={now - _beat}ms stack=[{all}]{Environment.NewLine}{trace}{Environment.NewLine}");
                 }
                 catch { }
@@ -364,8 +372,10 @@ internal static class ExtensionManager {
         var previous = _all;
         var fresh = new Dictionary<string, ExtensionEntry>(StringComparer.OrdinalIgnoreCase);
 
-        if (Directory.Exists(Root)) {
-            foreach (var dir in Directory.GetDirectories(Root)) {
+        // Shipped first, then user-installed: on the same id the user's copy replaces the shipped one.
+        var dirs = new[] { Root, UserRoot }.Where(Directory.Exists).SelectMany(r => Directory.GetDirectories(r)).ToList();
+        {
+            foreach (var dir in dirs) {
                 if (Path.GetFileName(dir).StartsWith('.')) continue;
                 var mf = Directory.GetFiles(dir, "*.Extension.json").FirstOrDefault();
                 if (mf == null) continue;
@@ -377,6 +387,7 @@ internal static class ExtensionManager {
 
                     var e = new ExtensionEntry {
                         Dir = dir,
+                        Bundled = string.Equals(Path.GetDirectoryName(dir), Root, StringComparison.OrdinalIgnoreCase),
                         DllBase = dllBase,
                         Id = n["id"]!.GetValue<string>(),
                         Name = n["name"]?.GetValue<string>() ?? Path.GetFileName(dir),
@@ -390,6 +401,7 @@ internal static class ExtensionManager {
                     string repo = n["repo"]?.GetValue<string>() ?? "";
                     if (Regex.IsMatch(repo, @"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")) e.Repo = repo;
                     e.Changelog = ParseChangelog(n["changelog"]);
+                    SeedSettings(e);
                     e.Enabled = ReadBool(e.SettingsFile, "enabled", true);
                     e.IconGlyph = n["iconGlyph"]?.GetValue<string>();
                     var icon = n["icon"]?.GetValue<string>() ?? dllBase + ".png";   // same default as the old bridges
@@ -606,7 +618,7 @@ internal static class ExtensionManager {
                 if (string.Equals(a.GetName().Name, simple, StringComparison.OrdinalIgnoreCase)) return null;
 
             foreach (var e in _all.Values) {
-                string path = Path.Combine(AppContext.BaseDirectory, e.DllBase, simple + ".dll");
+                string path = Path.Combine(e.ResDir, simple + ".dll");
                 if (!File.Exists(path)) continue;
                 var found = AssemblyName.GetAssemblyName(path).Version;
                 if (name.Version != null && found != null && found < name.Version) continue;   // too old for the caller
@@ -900,7 +912,7 @@ internal static class ExtensionManager {
     /// </summary>
     public static void Prepare() {
         bool dirty = File.Exists(RunningMarker);
-        try { Directory.CreateDirectory(Root); File.WriteAllText(RunningMarker, ""); }
+        try { Directory.CreateDirectory(UserRoot); File.WriteAllText(RunningMarker, ""); }
         catch (Exception ex) { Debug.WriteLine($"Running marker: {ex.Message}"); }
 
         if (_all.Count == 0) Discover();          // must come first: BlameActive needs _all
@@ -1087,6 +1099,18 @@ internal static class ExtensionManager {
         catch (Exception ex) { Debug.WriteLine($"Read groups: {ex.Message}"); return null; }
     }
 
+    // A settings.json shipped in an extension's own folder (e.g. HoverOpen "enabled": false) is the starting
+    // point until the user has their own in UserRoot. Copied once; the user's file is never overwritten.
+    private static void SeedSettings(ExtensionEntry e) {
+        string shipped = Path.Combine(e.Dir, "settings.json");
+        if (File.Exists(e.SettingsFile) || !File.Exists(shipped)) return;
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(e.SettingsFile)!);
+            File.Copy(shipped, e.SettingsFile);
+        }
+        catch (Exception ex) { Debug.WriteLine($"Seed {e.Id}: {ex.Message}"); }
+    }
+
     private static JsonObject ReadRoot(string file) {
         try { return File.Exists(file) ? JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? new JsonObject() : new JsonObject(); }
         catch { return new JsonObject(); }
@@ -1167,12 +1191,12 @@ internal static class ExtensionManager {
 
     /// <summary>Call on the UI thread (it closes the extension's windows first).</summary>
     public static async Task<bool> UninstallAsync(string id, IProgress<(int Percent, string Text)>? progress = null) {
-        if (!_all.TryGetValue(id, out var e)) return false;
+        if (!_all.TryGetValue(id, out var e) || e.Bundled) return false;   // shipped extensions are read-only
         progress?.Report((10, "Closing…"));
         SafeDo(e, () => e.Instance?.CloseAll());
 
         string dir = e.Dir;
-        string res = Path.Combine(AppContext.BaseDirectory, e.DllBase);   // XAML resource folder next to AppGroup.exe
+        string res = e.ResDir;   // XAML/dependency resource folder
         bool ok = await Task.Run(() => {
             try {
                 progress?.Report((40, "Removing files…"));
@@ -1286,8 +1310,13 @@ internal static class ExtensionManager {
             if ((n["contract"]?.GetValue<int>() ?? 1) > ContractVersion)
                 return new ExtInstallResult(false, "This extension needs a newer version of AppGroup.");
 
-            string target = Path.Combine(Root, id);
-            string resTarget = Path.Combine(AppContext.BaseDirectory, dllBase);
+            // Compiled XAML (.xbf) is resolved next to the exe, which is read-only in an installed (non-portable) app.
+            if (!AppPaths.UsePortableMode && Directory.Exists(Path.Combine(src, dllBase)) &&
+                Directory.GetFiles(Path.Combine(src, dllBase), "*.xbf", SearchOption.AllDirectories).Length > 0)
+                return new ExtInstallResult(false, "This extension has compiled XAML windows, which the installed version of AppGroup cannot load from a user folder. Use the portable version.");
+
+            string target = Path.Combine(UserRoot, id);
+            string resTarget = AppPaths.UsePortableMode ? Path.Combine(AppContext.BaseDirectory, dllBase) : Path.Combine(UserRoot, ".res", dllBase);
             bool wasInstalled = Directory.Exists(target);
             bool inUse = _loadedIds.ContainsKey(id);       // DLL already loaded in this process
 

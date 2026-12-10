@@ -625,6 +625,7 @@ namespace FolderPopup
         }
 
         // Select on hover: files and folders. Folders also open their subpopup after a short delay.
+        // Select on hover: files and folders. Folders also open their subpopup after a short delay.
         private void ItemGrid_PointerEntered(object sender, PointerRoutedEventArgs e)
         {
             if ((sender as FrameworkElement)?.DataContext is not FolderEntry entry) return;
@@ -677,13 +678,12 @@ namespace FolderPopup
                 if (_pendingHoverEntry != entry || _hoverTimer != timer) return;
                 _hoverTimer = null;
                 _pendingHoverEntry = null;
+                if (_childWindow?._currentFolderPath == entry.FullPath) return;   // already open (e.g. by a click)
                 OpenSubWindow(entry.FullPath);
             };
             _hoverTimer = timer;
             timer.Start();
         }
-
-
         private void ItemGrid_PointerExited(object sender, PointerRoutedEventArgs e)
         {
             if ((sender as FrameworkElement)?.DataContext is not FolderEntry entry) return;
@@ -1488,6 +1488,9 @@ namespace FolderPopup
         private void FolderGridView_ItemClick(object sender, ItemClickEventArgs e)
         {
             if (e.ClickedItem is not FolderEntry entry || entry.FullPath is null) return;
+
+            // the click decides now: a pending hover-open must not fire afterwards and reopen the same folder
+            _hoverTimer?.Stop(); _hoverTimer = null; _pendingHoverEntry = null;
 
             bool ctrl = Microsoft.UI.Input.InputKeyboardSource
                 .GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control)

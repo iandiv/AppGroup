@@ -9,22 +9,14 @@
       "version": "1.0.0",
       "date": "2026-11-26",
       "changes": [
-        "Opens a folder as a popup grid from a group or the taskbar; the window width is the item width times the columns",
-        "Subfolders open in a chain of popups on click, or on hover with the Hover to open setting; a subpopup stays open until another item is hovered",
-        "Hover delay setting: how long a hovered folder waits before its subpopup opens, 100 to 1500 ms in steps of 50, default 400 ms",
-        "Items are selected when hovered, with a rounded highlight; a blue Selection indicator bar marks the folder whose subpopup is open (setting, on by default)",
-        "Clicking a file opens it and closes all popups",
-        "Right-click menu: Open, Run as administrator (exe, bat, cmd, msi, lnk, ps1), Open in File Explorer, Open in Terminal (folders; falls back to Command Prompt), Copy as path, Copy name and Properties",
-        "Ctrl+click on an item shows an options view with a Back row: Open folder or Open and Open file location, and Copy path",
-        "Empty folders show (Empty) and folders that deny listing show (Access denied)",
-        "Icons: each file and folder shows its real icon, cached on disk so repeat opens are fast, with a glyph by file type as a fallback",
-        { "$ref": "#" },
-        "Animations: follows AppGroup's window slide and content slide settings, and the popup follows the host theme with an acrylic backdrop",
-        "New Folder tab in Customize (shown when a group contains a folder): a preview of the popup with 6 items of the folder, and settings for the folder picked in the dropdown",
-        "Per folder: Use the main popup's settings or Use settings for the folder (own settings are the default): columns, icon size (Small by default), layout (Default or Card, Card needs a header), sort order, header title and position, and labels (show, size, position)",
-        "Sort Order for a folder's items: Folders first (default), Name A-Z, Name Z-A, Date modified",
-        "Open directly: a group with a single folder, or a single shortcut to a folder, opens it as a folder popup when clicked on the taskbar; switch it off in the Folder tab (only available when the group has one item)",
-        "An \"opens directly\" badge in the group editor's item list shows which item opens directly (needs a host with the editor.item slot)"
+        "Opens a folder as a popup from a group or the taskbar; subfolders open in a chain of popups on click, or on hover with Hover to open",
+        "Hover delay: 100 to 1500 ms in steps of 50 (default 400 ms); a blue Selection indicator marks the folder whose subpopup is open",
+        "Right-click menu: Open, Run as administrator, Open with, Open in File Explorer, Open in Terminal, Sort, Cut, Copy, Copy as path, Copy name, Delete and Properties",
+        "Ctrl+click on an item shows an options view: Open, Open file location and Copy path",
+        "Real file and folder icons, cached on disk so repeat opens are fast",
+        "New Folder tab in Customize with a live preview; each folder can use the main popup's settings or its own (columns, icon size, layout, sort order, header, labels), or one shared look for all folders",
+        "Sort order: Name (A-Z) (default), Name (Z-A), Folders first, Date modified",
+        "Open directly: a group with a single folder opens it as a folder popup when clicked on the taskbar; turn it off in the Folder tab"
       ]
     }
   ],

@@ -11,14 +11,11 @@
       "version": "1.0.0",
       "date": "2026-11-26",
       "changes": [
-        "New Tray tab in the group editor's Customize with a Show on Tray toggle",
-        "Shows the group's icon in the system tray, with the group name as the tooltip",
-        "Uses the group's .ico when its icon is a png or jpg, and falls back to the generic app icon",
-        "Left click on the tray icon opens the group at the cursor",
-        "Right click menu: Edit this Group and Launch All",
-        "Icons update when a group is saved, renamed or its icon changes, and are removed when the toggle is turned off",
-        "Tray icons come back automatically after Explorer restarts",
-        "Removes all tray icons when the extension is disabled, uninstalled or AppGroup exits"
+        "New Tray tab in Customize with a Show on Tray toggle",
+        "Shows the group's icon in the system tray with the group name as the tooltip",
+        "Left click opens the group at the cursor; right click: Edit this Group, Open AppGroup and Launch All",
+        "Icons update when a group is saved, renamed or its icon changes, and come back after Explorer restarts",
+        "All tray icons are removed when the extension is disabled, uninstalled or AppGroup exits"
       ]
     }
   ],

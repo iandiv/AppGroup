@@ -10,14 +10,9 @@
       "version": "1.0.0",
       "date": "2026-11-26",
       "changes": [
-        "Adds a \"Taskbar separator\" item to the Home page's More menu",
-        "Opens a dialog with a draggable blank icon: drag it onto the taskbar and pin it to make a separator",
-        "Height: stretch the icon from 10% to 160% in steps of 10%",
-        "Rotation: turn the icon 0\u00b0 or 90\u00b0 for horizontal or vertical taskbars",
-        "Opacity: fade the icon from 10% to 100% in steps of 10%",
-        "Live preview of the height, rotation and opacity on the draggable icon",
-        "Pin as many separators as you need: each one is its own shortcut with its own AppUserModelID, so the taskbar keeps them apart",
-        "Each icon setting combination is saved once as its own .ico and never overwritten, so pinned separators keep their icon",
+        "Adds a Taskbar separator item to the Home page's More menu that opens a dialog with a draggable blank icon; drag it to the taskbar and pin it",
+        "Height 10% to 160%, rotation 0 or 90 degrees, opacity 10% to 100%, with a live preview",
+        "Pin as many as you like: each separator has its own shortcut and AppUserModelID, and its icon is saved once and never overwritten",
         "A separator shortcut starts AppGroup with --silent and exits at once when AppGroup is already running"
       ]
     }

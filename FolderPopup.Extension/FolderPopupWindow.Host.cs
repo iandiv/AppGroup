@@ -76,7 +76,13 @@ namespace FolderPopup
             int w = wr.right - wr.left;
             int h = wr.bottom - wr.top;
 
-            var c = new NativeMethods.POINT { X = cursor.X, Y = cursor.Y };
+            // Opened from an icon of the host popup: stay clear of the icon's edge facing the popup, not the cursor
+            // (same as NestedGroups' PositionNearClick). Without an anchor, fall back to the cursor.
+            bool hasAnchor = anchor.Width > 0 && anchor.Height > 0;
+            var c = hasAnchor
+                ? new NativeMethods.POINT { X = anchor.X + anchor.Width / 2, Y = anchor.Y + anchor.Height / 2 }
+                : new NativeMethods.POINT { X = cursor.X, Y = cursor.Y };
+
             IntPtr monitor = NativeMethods.MonitorFromPoint(c, NativeMethods.MONITOR_DEFAULTTONEAREST);
             var mi = new NativeMethods.MONITORINFO { cbSize = (uint)Marshal.SizeOf<NativeMethods.MONITORINFO>() };
             NativeMethods.GetMonitorInfo(monitor, ref mi);
@@ -89,14 +95,24 @@ namespace FolderPopup
             bool taskbarOnLeft = !workEqualsMonitor && mi.rcWork.left > mi.rcMonitor.left;
             bool taskbarOnRight = !workEqualsMonitor && mi.rcWork.right < mi.rcMonitor.right;
 
+            if (hasAnchor)
+            {
+                int cx = anchor.X + anchor.Width / 2, cy = anchor.Y + anchor.Height / 2;
+                int right = anchor.X + anchor.Width, bottom = anchor.Y + anchor.Height;
+                c = taskbarOnLeft ? new NativeMethods.POINT { X = right, Y = cy }
+                  : taskbarOnRight ? new NativeMethods.POINT { X = anchor.X, Y = cy }
+                  : taskbarOnTop ? new NativeMethods.POINT { X = cx, Y = bottom }
+                  : new NativeMethods.POINT { X = cx, Y = anchor.Y };
+            }
+
             // Largest outer height that fits on the side the window opens to
             int availOuter;
             if (taskbarOnLeft || taskbarOnRight)
                 availOuter = (mi.rcWork.bottom - mi.rcWork.top) - 30;
             else if (taskbarOnTop)
-                availOuter = mi.rcWork.bottom - (cursor.Y + 10);
+                availOuter = mi.rcWork.bottom - (c.Y + 10);
             else
-                availOuter = (cursor.Y - 10) - mi.rcWork.top;
+                availOuter = (c.Y - 10) - mi.rcWork.top;
             availOuter = Math.Max(availOuter, 120);
 
             if (h > availOuter)
@@ -109,26 +125,26 @@ namespace FolderPopup
             int x, y;
             if (taskbarOnLeft)
             {
-                x = cursor.X + 10;
-                if (x + w > mi.rcWork.right) x = cursor.X - w - 10;
-                y = cursor.Y - h / 2;
+                x = c.X + 10;
+                if (x + w > mi.rcWork.right) x = c.X - w - 10;
+                y = c.Y - h / 2;
             }
             else if (taskbarOnRight)
             {
-                x = cursor.X - w - 10;
-                if (x < mi.rcWork.left) x = cursor.X + 10;
-                y = cursor.Y - h / 2;
+                x = c.X - w - 10;
+                if (x < mi.rcWork.left) x = c.X + 10;
+                y = c.Y - h / 2;
             }
             else if (taskbarOnTop)
             {
-                x = cursor.X - w / 2;
-                y = cursor.Y + 10;
+                x = c.X - w / 2;
+                y = c.Y + 10;
                 if (y + h > mi.rcWork.bottom) y = mi.rcWork.bottom - h;
             }
             else
             {
-                x = cursor.X - w / 2;
-                y = cursor.Y - h - 10;
+                x = c.X - w / 2;
+                y = c.Y - h - 10;
                 if (y < mi.rcWork.top) y = mi.rcWork.top;
             }
 

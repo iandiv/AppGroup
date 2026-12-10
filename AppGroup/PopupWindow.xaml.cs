@@ -2537,7 +2537,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             return JsonSerializer.Serialize(new { main, root = group?.GroupName });   // root: the main group this chain was opened from (null on Home)
         }
 
-        private async void OpenFolderPopup(string path, NativeMethods.POINT? at = null, GroupData group = null, PopupItem from = null) {   // CHANGED: added "from"
+        private async void OpenFolderPopup(string path, NativeMethods.POINT? at = null, GroupData group = null, PopupItem from = null) {
             var root = this;
             while (root._parentPopup != null) root = root._parentPopup;
             RootHost = root;
@@ -2556,12 +2556,18 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 cur = new PointInt32(at.Value.X, at.Value.Y);
             }
             else {
-                NativeMethods.GetWindowRect(this.GetWindowHandle(), out var r);
-                anchor = new RectInt32(r.left, r.top, r.right - r.left, r.bottom - r.top);
+                var itemRect = GetItemScreenRect(from);   // same anchor OpenNestedGroup uses
+                if (itemRect.Width > 0 && itemRect.Height > 0) {
+                    anchor = itemRect;
+                }
+                else {
+                    NativeMethods.GetWindowRect(this.GetWindowHandle(), out var r);
+                    anchor = new RectInt32(r.left, r.top, r.right - r.left, r.bottom - r.top);
+                }
                 cur = new PointInt32(_lastClickPos.X, _lastClickPos.Y);
             }
 
-            if (from != null) SetExtItem(from);                 // NEW: keep the clicked folder item highlighted
+            if (from != null) SetExtItem(from);
 
             _folderOpening = true;
             try {
@@ -2588,13 +2594,13 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     }, theme);
 
                 if (!shown) {
-                    SetExtItem(null);                           // NEW
+                    SetExtItem(null);
                     if (at.HasValue) _isPopupCurrentlyOpen = false;
                     TryLaunchApp(path, "");
                     return;
                 }
 
-                if (!_isPopupCurrentlyOpen) { ExtensionManager.CloseAll(); SetExtItem(null); }   // CHANGED
+                if (!_isPopupCurrentlyOpen) { ExtensionManager.CloseAll(); SetExtItem(null); }
                 else UpdateLastOpenTime();
             }
             finally {

@@ -492,8 +492,6 @@ namespace AppGroup {
             if (maxX < minX || maxY < minY) return new Rectangle(0, 0, w, h);
             return new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1);
         }
-
-
         private static Bitmap FitImageToSquare(Bitmap originalImage, int size) {
             try {
                 Rectangle contentBounds = GetNonTransparentBounds(originalImage);
@@ -521,7 +519,7 @@ namespace AppGroup {
             }
         }
 
-        public static Bitmap ExtractAppIconViaShellFactory(string parsingName, int size = 256) {
+        public static Bitmap ExtractAppIconViaShellFactory(string parsingName, int size = 256, bool iconOnly = false) {
             if (string.IsNullOrWhiteSpace(parsingName)) return null;
 
             try {
@@ -535,15 +533,20 @@ namespace AppGroup {
                         if (hr == 0 && factory != null) {
                             try {
                                 IntPtr hBitmap = IntPtr.Zero;
-                                hr = factory.GetImage(new NativeMethods.SIZE(size, size), NativeMethods.SIIGBF.SIIGBF_BIGGERSIZEOK | NativeMethods.SIIGBF.SIIGBF_ICONONLY, out hBitmap);
-                                if (hr != 0 || hBitmap == IntPtr.Zero)
-                                    hr = factory.GetImage(new NativeMethods.SIZE(size, size), NativeMethods.SIIGBF.SIIGBF_BIGGERSIZEOK, out hBitmap);
+                                hr = factory.GetImage(new NativeMethods.SIZE(size, size),
+                                    NativeMethods.SIIGBF.SIIGBF_BIGGERSIZEOK | NativeMethods.SIIGBF.SIIGBF_ICONONLY, out hBitmap);
+
+                                // The call without ICONONLY can return a framed thumbnail tile,
+                                // so callers that only want an icon skip this fallback.
+                                if (!iconOnly && (hr != 0 || hBitmap == IntPtr.Zero))
+                                    hr = factory.GetImage(new NativeMethods.SIZE(size, size),
+                                        NativeMethods.SIIGBF.SIIGBF_BIGGERSIZEOK, out hBitmap);
 
                                 if (hBitmap != IntPtr.Zero) {
                                     try {
                                         using var rawBmp = CreateBitmapFromHBitmap(hBitmap);
                                         if (rawBmp != null)
-                                            result = FitImageToSquare(rawBmp, size);   // renamed call
+                                            result = FitImageToSquare(rawBmp, size);
                                     }
                                     finally {
                                         NativeMethods.DeleteObject(hBitmap);
@@ -579,7 +582,6 @@ namespace AppGroup {
                 return null;
             }
         }
-
         private static string GetShortcutArguments(string lnkPath) {
             try {
                 Type t = Type.GetTypeFromProgID("WScript.Shell");
@@ -810,10 +812,8 @@ namespace AppGroup {
                 return null;
             }
 
-
             try {
                 // Warm up shell image list on calling thread
-
                 var shfi = new NativeMethods.SHFILEINFO();
                 NativeMethods.SHGetFileInfo(
                     filePath, 0, ref shfi,
@@ -826,14 +826,11 @@ namespace AppGroup {
                 imageList?.GetIcon(shfi.iIcon, 1, ref hIcon);
                 if (hIcon != IntPtr.Zero) NativeMethods.DestroyIcon(hIcon);
 
-
-
                 using var cancellationTokenSource = new CancellationTokenSource(timeout.Value);
                 return await Task.Run(async () => {
                     try {
                         Bitmap iconBitmap = null;
                         if (Path.GetExtension(filePath).ToLower() == ".lnk") {
-                            //iconBitmap = await ExtractWindowsAppIconAsync(filePath, outputDirectory);
                             string lnkArgs = GetShortcutArguments(filePath);
                             if (lnkArgs.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase))
                                 iconBitmap = ExtractAppIconViaShellFactory(lnkArgs, 256);
@@ -846,25 +843,33 @@ namespace AppGroup {
                                 dynamic shortcut = shell.CreateShortcut(filePath);
                                 string iconPath = shortcut.IconLocation;
                                 string targetPath = shortcut.TargetPath;
+
+                                // 1) explicit icon stored in the shortcut
                                 if (!string.IsNullOrEmpty(iconPath) && iconPath != ",") {
                                     string[] iconInfo = iconPath.Split(',');
-                                    //string actualIconPath = iconInfo[0].Trim();
-                                    //int iconIndex = iconInfo.Length > 1 ? int.Parse(iconInfo[1].Trim()) : 0;
-                                    string actualIconPath = iconInfo[0].Trim().Trim('"');
-                                    int iconIndex = iconInfo.Length > 1 && int.TryParse(iconInfo[1].Trim(), out var parsedIdx) ? parsedIdx : 0;
-                                    if (File.Exists(actualIconPath)) {
+                                    string actualIconPath = Environment.ExpandEnvironmentVariables(iconInfo[0].Trim().Trim('"'));
+                                    int iconIndex = iconInfo.Length > 1 && int.TryParse(iconInfo[1].Trim(), out var idx) ? idx : 0;
+                                    if (File.Exists(actualIconPath))
                                         iconBitmap = ExtractSpecificIcon(actualIconPath, iconIndex);
-                                    }
                                 }
-                                if (iconBitmap == null && !string.IsNullOrEmpty(targetPath) && File.Exists(targetPath)) {
+
+                                // 2) .exe target: its own icon is the best source
+                                bool exeTarget = !string.IsNullOrEmpty(targetPath) && File.Exists(targetPath)
+                                                 && Path.GetExtension(targetPath).Equals(".exe", StringComparison.OrdinalIgnoreCase);
+                                if (iconBitmap == null && exeTarget)
                                     iconBitmap = ExtractIconWithoutArrow(targetPath);
-                                }
+
+                                // 3) non-exe targets (.msc, .cpl...): what Explorer shows for the .lnk
+                                if (iconBitmap == null)
+                                    iconBitmap = ExtractAppIconViaShellFactory(filePath, 256, iconOnly: true);
+
+                                // 4) any other target
+                                if (iconBitmap == null && !string.IsNullOrEmpty(targetPath) && File.Exists(targetPath))
+                                    iconBitmap = ExtractIconWithoutArrow(targetPath);
+
+                                // 5) last resort
                                 if (iconBitmap == null) {
-                                    // Same source the Add items dialog uses: no shortcut arrow, full size
-                                    iconBitmap = ExtractAppIconViaShellFactory(filePath, 256);
-                                }
-                                if (iconBitmap == null) {
-                                    Icon icon = Icon.ExtractAssociatedIcon(filePath);   // last resort only
+                                    Icon icon = Icon.ExtractAssociatedIcon(filePath);
                                     iconBitmap = icon?.ToBitmap();
                                 }
                             }
@@ -905,8 +910,6 @@ namespace AppGroup {
                 return null;
             }
         }
-
-
 
         public static string ResolveLnkTarget(string lnkPath) {
 

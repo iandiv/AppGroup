@@ -53,6 +53,7 @@ namespace AppGroup {
         // Synchronous version for constructor
         protected async override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args) {
             try {
+                DialogService.Initialize();   // lets background code show a DialogWindow notice
                 string[] cmdArgs = Environment.GetCommandLineArgs();
                 bool isSilent = HasSilentFlag(cmdArgs);
                 IntPtr existingPopupHWnd = NativeMethods.FindWindow(null, "Popup Window");
@@ -68,7 +69,8 @@ namespace AppGroup {
                     await ApplySavedThemeAsync();
                     ExtensionManager.Startup();
                     StartPopupPreload();
-                    return; 
+                    _ = ShowAbnormalStopNoticeAsync();   // the main window stays hidden, so tell the user in a window of its own
+                    return;
                 }
 
                 if (cmdArgs.Length > 1) {
@@ -267,6 +269,39 @@ namespace AppGroup {
             });
         }
 
+        // Silent start after an abnormal stop (crash, power loss...): MainWindow is never shown, so neither its
+        // InfoBar nor the Home page dialog would be seen. DialogWindow needs no XamlRoot, so it is used here.
+        private async Task ShowAbnormalStopNoticeAsync() {
+            if (!ExtensionManager.SafeMode && ExtensionManager.BlamedName == null) return;
+            DialogService.ExpectUrgent();   // the update prompt and other notices wait for this one, even if they are ready first
+            try {
+                await Task.Delay(3000);   // at login the desktop is still loading: let it finish so the dialog is not buried
+
+                if (ExtensionManager.SafeMode) {
+                    bool restart = await DialogService.ShowInWindowAsync("Extensions are turned off",
+                        CustomDialog.Hero("\uE7BA", "caution", "AppGroup didn't close properly last time",
+                                          "Extensions are disabled for this session. Restart to turn them back on."),
+                        "Later", "Restart", urgent: true);
+                    if (restart) {
+                        DialogService.Shutdown();   // drop queued dialogs: none should flash up while the app restarts
+                        ExtensionsPage.RestartApp(true);
+                    }
+                }
+                else {
+                    await DialogService.ShowInWindowAsync("Extension turned off",
+                        CustomDialog.Hero("\uE7BA", "caution", $"AppGroup turned off \u201C{ExtensionManager.BlamedName}\u201D",
+                                          "AppGroup closed unexpectedly while it was running. " +
+                                          "You can turn it back on from the Extensions page."),
+                        null, "OK", urgent: true);
+                }
+            }
+            catch (Exception ex) {
+                System.Diagnostics.Debug.WriteLine($"Abnormal stop notice failed: {ex.Message}");
+            }
+            finally {
+                DialogService.ReleaseUrgent();
+            }
+        }
         private void CreateAllWindows() {
             try {
 

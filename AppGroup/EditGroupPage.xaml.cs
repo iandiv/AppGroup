@@ -16,8 +16,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
@@ -99,6 +101,8 @@ namespace AppGroup {
         private string originalItemIconPath = null;
         private bool _isDialogRepositioning = false;
         private bool _isLoadingData = false;  // guard against concurrent loads
+        private bool _bulkAdding;
+        private bool _updatingCombos;
         private bool _direct;                  // one folder, "Open directly" on: Customize styles that folder's popup
         private string _pendingColumns;        // saved column count, applied once the items are loaded
         private const int DIRECT_MAX_COLUMNS = 2;
@@ -233,10 +237,13 @@ namespace AppGroup {
         public record EditGroupNavArgs(MainWindow Owner, int GroupId, bool FromHome = false);
         public EditGroupPage() {
             this.InitializeComponent();
+            _ = GetStoreAppsCachedAsync();
+            _ = GetLocalAppsCachedAsync();
+            _ = GetAumidMapAsync();
             _ = EnsurePreviewWallpaperAsync();   // preload so the Customize preview has it before the dialog opens
             NameGrid.Opacity = 1;
             ExeListView.ItemsSource = ExeFiles;
-            ExeFiles.CollectionChanged += (_, _) => { UpdateEmptyState(); UpdateSingleFolderInfo(); };
+            ExeFiles.CollectionChanged += (_, _) => { if (_bulkAdding) return; UpdateEmptyState(); UpdateSingleFolderInfo(); };
             UpdateEmptyState();
             ApplicationCount.Text = "Item";
         }
@@ -495,7 +502,13 @@ namespace AppGroup {
 
                                 if (string.IsNullOrWhiteSpace(icon) || !File.Exists(icon))
                                     icon = await IconCache.GetIconPathAsync(resolvedPath);
-
+                                if (ExeFiles.Any(f => string.Equals(f.FilePath, resolvedPath, StringComparison.OrdinalIgnoreCase))) {
+                                    string? copy = MakeUniqueCopy(resolvedPath);
+                                    if (copy == null) continue;
+                                    resolvedPath = copy;
+                                    displayName = Path.GetFileName(copy);
+                                    icon = await IconCache.GetIconPathAsync(copy);
+                                }
                                 ExeFiles.Add(new ExeFileModel {
                                     FileName = displayName,
                                     Icon = icon,
@@ -505,6 +518,7 @@ namespace AppGroup {
                             }
                         }
                         else if (item is StorageFolder folder) {
+                            if (ExeFiles.Any(f => string.Equals(f.FilePath, folder.Path, StringComparison.OrdinalIgnoreCase))) continue;
                             string icon = await IconCache.GetFolderIconPathAsync(folder.Path);
                             ExeFiles.Add(new ExeFileModel {
                                 FileName = folder.Name,
@@ -596,6 +610,7 @@ namespace AppGroup {
             }
             return null;
         }
+
         private static async Task<byte[]> ExtractBytesAsync(object data) {
             Debug.WriteLine($"[ShellIDList] payload type: {data?.GetType()}");
             switch (data) {
@@ -641,11 +656,8 @@ namespace AppGroup {
 
         // shared list-view refresh logic
         private void RefreshListViewState() {
-            // "Item Icon" is only the icon of the one item. With more items the group icon follows them as a grid, like any grid icon.
-            // (An icon picked from a file stays: BrowseIcon clears _itemIcon.) Done first: the grid combo below raises the grid redraw.
             if (_itemIcon && ExeFiles.Count > 1) { _itemIcon = false; regularIcon = false; }
 
-            //ExeListView.ItemsSource = ExeFiles;
             ApplyExeListDisplay();
             lastSelectedItem = GroupColComboBox.SelectedItem as string;
 
@@ -653,28 +665,35 @@ namespace AppGroup {
                 ? ExeListView.Items.Count + " Items"
                 : ExeListView.Items.Count == 1 ? "1 Item" : "";
 
-            IconGridComboBox.Items.Clear();
-            IconGridComboBox.Items.Add("2");
-            if (ExeFiles.Count >= 9)
-                IconGridComboBox.Items.Add("3");
-            IconGridComboBox.SelectedItem = "2";
+            _updatingCombos = true;   // no redraws while the boxes are refilled
+            try {
+                IconGridComboBox.Items.Clear();
+                IconGridComboBox.Items.Add("2");
+                if (ExeFiles.Count >= 9)
+                    IconGridComboBox.Items.Add("3");
+                IconGridComboBox.SelectedItem = "2";
 
-            if (_direct) FillColumnItems(lastSelectedItem);
-            else {
-                GroupColComboBox.Items.Clear();
-                for (int i = 1; i <= ExeFiles.Count; i++)
-                    GroupColComboBox.Items.Add(i.ToString());
+                if (_direct) FillColumnItems(lastSelectedItem);
+                else {
+                    GroupColComboBox.Items.Clear();
+                    for (int i = 1; i <= ExeFiles.Count; i++)
+                        GroupColComboBox.Items.Add(i.ToString());
 
-                if (ExeFiles.Count > 3)
-                    GroupColComboBox.SelectedItem = lastSelectedItem ?? "3";
-                else
-                    GroupColComboBox.SelectedItem = ExeFiles.Count.ToString();
+                    if (ExeFiles.Count > 3)
+                        GroupColComboBox.SelectedItem = lastSelectedItem ?? "3";
+                    else
+                        GroupColComboBox.SelectedItem = ExeFiles.Count.ToString();
+                }
             }
+            finally { _updatingCombos = false; }
 
-            if (!regularIcon)
+            GroupColComboBox_SelectionChanged(GroupColComboBox, null);   // once
+
+            if (!regularIcon) {
                 IconGridComboBox.Visibility = Visibility.Visible;
+                CreateGridIcon();   // once
+            }
         }
-
         // Columns offered: 1..item count. A single folder that opens directly styles the folder's own popup,
         // which lists many items, so it gets 1..DIRECT_MAX_COLUMNS. The wanted value is clamped into the range.
         private void FillColumnItems(string preferred) {
@@ -697,6 +716,7 @@ namespace AppGroup {
         }
 
         private void GroupColComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) {
+            if (_updatingCombos) return;
             bool lockHeader = !_direct && GroupColComboBox.SelectedItem?.ToString() == "1";
             GroupHeader.IsEnabled = !lockHeader;
             HeaderPanel.Opacity = lockHeader ? 0.5 : 1.0;
@@ -752,12 +772,18 @@ namespace AppGroup {
             <ColumnDefinition Width='Auto'/>
         </Grid.ColumnDefinitions>
         <SelectorBar x:Name='Tabs'>
-            <SelectorBarItem x:Name='AppsTab' Text='Apps (0)' IsSelected='True'/>
-            <SelectorBarItem x:Name='GroupsTab' Text='Groups (0)'/>
-            <SelectorBarItem x:Name='PlacesTab' Text='Places (0)'/>
+            <SelectorBarItem x:Name='AppsTab' Text='Apps' IsSelected='True'/>
+            <SelectorBarItem x:Name='GroupsTab' Text='Groups'/>
+            <SelectorBarItem x:Name='PlacesTab' Text='Places'/>
         </SelectorBar>
         <ComboBox x:Name='Category' Grid.Column='1' MinWidth='140' VerticalAlignment='Center' SelectedIndex='0'>
             <ComboBoxItem Content='All' Tag=''/>
+        </ComboBox>
+        <ComboBox x:Name='PlaceCategory' Grid.Column='1' MinWidth='140' VerticalAlignment='Center'
+                  SelectedIndex='0' Visibility='Collapsed'>
+            <ComboBoxItem Content='All' Tag=''/>
+            <ComboBoxItem Content='Folder' Tag='Folder'/>
+            <ComboBoxItem Content='Place' Tag='Place'/>
         </ComboBox>
     </Grid>
     <Grid Grid.Row='2'>
@@ -793,6 +819,7 @@ namespace AppGroup {
             try {
                 var body = (Grid)XamlReader.Load(AddItemsXaml);
                 var category = (ComboBox)body.FindName("Category");
+                var placeCategory = (ComboBox)body.FindName("PlaceCategory");
                 var search = (TextBox)body.FindName("Search");
                 var browseButton = (Button)body.FindName("BrowseButton");
                 var tabs = (SelectorBar)body.FindName("Tabs");
@@ -824,11 +851,14 @@ namespace AppGroup {
                 bool OnApps() => tabs.SelectedItem != groupsTab && tabs.SelectedItem != placesTab;
                 ListView Simple() => tabs.SelectedItem == placesTab ? placesList : groupsList;
 
+                // Tab text shows the count only when something is ticked
+                string Label(string name, int count) => count > 0 ? $"{name} ({count})" : name;
+
                 // Counts on the tabs, Select all state, Add enabled, empty text
                 void Sync() {
-                    appsTab.Text = $"Apps ({selectedApps.Count})";
-                    groupsTab.Text = $"Groups ({groupsList.SelectedItems.Count})";
-                    placesTab.Text = $"Places ({placesList.SelectedItems.Count})";
+                    appsTab.Text = Label("Apps", selectedApps.Count);
+                    groupsTab.Text = Label("Groups", groupsList.SelectedItems.Count);
+                    placesTab.Text = Label("Places", placesList.SelectedItems.Count);
                     int visCount;
                     bool allTicked;
                     if (!OnApps()) {
@@ -852,6 +882,7 @@ namespace AppGroup {
                 void Filter() {
                     string q = search.Text.Trim();
                     string cat = (category.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+                    string pcat = (placeCategory.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
 
                     shownApps = allApps.Where(r =>
                         (cat.Length == 0 || r.Source == cat)
@@ -865,9 +896,14 @@ namespace AppGroup {
                     }
                     finally { restoring = false; }
 
-                    foreach (var (text, item) in groupRows.Concat(placeRows))
-                        item.Visibility = q.Length == 0 || text.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    foreach (var (text, item) in groupRows.Concat(placeRows)) {
+                        bool catOk = item.Tag is not ShellPlaces.Place place
+                            || pcat.Length == 0
+                            || (place.FolderPath != null ? "Folder" : "Place") == pcat;   // same rule as the row's subtitle
+
+                        item.Visibility = catOk && (q.Length == 0 || text.Contains(q, StringComparison.OrdinalIgnoreCase))
                             ? Visibility.Visible : Visibility.Collapsed;
+                    }
                     Sync();
                 }
 
@@ -884,9 +920,11 @@ namespace AppGroup {
                     groupsList.Visibility = tabs.SelectedItem == groupsTab ? Visibility.Visible : Visibility.Collapsed;
                     placesList.Visibility = tabs.SelectedItem == placesTab ? Visibility.Visible : Visibility.Collapsed;
                     category.Visibility = apps ? Visibility.Visible : Visibility.Collapsed;
+                    placeCategory.Visibility = tabs.SelectedItem == placesTab ? Visibility.Visible : Visibility.Collapsed;
                     Sync();
                 };
                 category.SelectionChanged += (_, _) => Filter();
+                placeCategory.SelectionChanged += (_, _) => Filter();
                 appsList.SelectionChanged += (_, ev) => {
                     if (restoring) return;   // Filter() swapping the source is not the user ticking anything
                     foreach (var r in ev.RemovedItems.OfType<AppRow>()) selectedApps.Remove(r);
@@ -919,6 +957,35 @@ namespace AppGroup {
 
                 async Task PopulateAsync() {
                     try {
+                        void AddRows(IEnumerable<AppEntry> entries) {
+                            foreach (var a in entries)
+                                allApps.Add(new AppRow {
+                                    Name = a.Name,
+                                    Path = a.Path,
+                                    Aumid = a.Aumid,
+                                    Source = a.Source,
+                                    SearchText = a.Name + " " + a.Source + " " + (a.Path != null ? Path.GetFileName(a.Path) : "")
+                                });
+                        }
+
+                        // 1) local apps first
+                        var local = await GetLocalAppsCachedAsync();
+                        AddRows(local);
+                        foreach (var src in new[] { "App", "Control Panel" }.Where(s => local.Any(a => a.Source == s)))
+                            category.Items.Add(new ComboBoxItem { Content = src == "App" ? "Programs" : src, Tag = src });
+                        Filter();
+
+                        // 2) Store apps
+                        var store = await GetStoreAppsCachedAsync();
+                        var seenStore = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        AddRows(store.Where(s => seenStore.Add(s.Id)).Select(s => new AppEntry(s.Name, null, s.Id, "Store app")));
+                        allApps.Sort((x, y) => string.Compare(x.Name, y.Name, StringComparison.CurrentCultureIgnoreCase));
+                        if (store.Count > 0)
+                            category.Items.Add(new ComboBoxItem { Content = "Store apps", Tag = "Store app" });
+                        loading = false;
+                        Filter();
+
+                        // 3) Places
                         var places = await Task.Run(ShellPlaces.Load);
                         foreach (var pl in places) {
                             ShellPlaces.Resolve(pl);   // UI thread: shell parsing wants STA
@@ -929,6 +996,7 @@ namespace AppGroup {
                             _ = LoadPlaceIconAsync(icon, pl);
                         }
 
+                        // 4) Groups
                         var groups = await LoadGroupPicksAsync();
                         foreach (var g in groups) {
                             var row = BuildRow(out var icon, g.Name, "Group");
@@ -936,27 +1004,9 @@ namespace AppGroup {
                             groupsList.Items.Add(item);
                             groupRows.Add((g.Name, item));
                             if (!string.IsNullOrEmpty(g.Icon) && File.Exists(g.Icon))
-                                icon.Source = new BitmapImage(new Uri(g.Icon));
+                                icon.Source = new BitmapImage(new Uri(g.Icon)) { DecodePixelWidth = 48 };
                         }
                         Sync();
-
-                        var apps = await LoadAppEntriesAsync();
-                        foreach (var a in apps)
-                            allApps.Add(new AppRow {
-                                Name = a.Name,
-                                Path = a.Path,
-                                Aumid = a.Aumid,
-                                Source = a.Source,
-                                SearchText = a.Name + " " + a.Source + " " + (a.Path != null ? Path.GetFileName(a.Path) : "")
-                            });
-                        foreach (var src in new[] { "App", "Control Panel", "Store app" }.Where(s => apps.Any(a => a.Source == s)))
-                            category.Items.Add(new ComboBoxItem {
-                                Content = src switch { "App" => "Programs", "Store app" => "Store apps", _ => src },
-                                Tag = src
-                            });
-                        loading = false;
-                        Filter();
-
                     }
                     catch (Exception ex) { Debug.WriteLine($"AddItems populate: {ex.Message}"); loading = false; Sync(); }
                 }
@@ -966,25 +1016,59 @@ namespace AppGroup {
                 await AppGroup.CustomDialog.ShowAsync(this.XamlRoot, "Add items", body, null, null, card: false, width: 520);
                 debounce.Stop();
 
-                if (action == "") return;   // closed with the X
+                // start a refresh for the next open, whatever button closed the dialog
+                _storeAppsTask = null; _localAppsTask = null; _aumidMapTask = null;
+                _ = GetStoreAppsCachedAsync(); _ = GetLocalAppsCachedAsync();
+
+                if (action == "") return;  // closed with the X
 
                 var pickedApps = allApps.Where(selectedApps.Contains)   // list order, not hash order
                                         .Select(r => new AppEntry(r.Name, r.Path, r.Aumid, r.Source)).ToList();
                 var pickedPlaces = placesList.SelectedItems.OfType<ListViewItem>().Select(i => i.Tag).OfType<ShellPlaces.Place>().ToList();
                 var pickedGroups = groupsList.SelectedItems.OfType<ListViewItem>().Select(i => i.Tag).OfType<GroupPick>().ToList();
 
+                var map = await GetAumidMapAsync();   // usually already finished, so this is instant
+
+                var jobs = new List<(string Path, string? Title)>();
                 foreach (var a in pickedApps) {
                     string? path = a.Path;
                     if (path == null && a.Aumid != null) {
-                        string aumid = a.Aumid;
-                        // same resolution as the drop handler: real Start Menu shortcut first, else create one
-                        path = await Task.Run(() => FindExistingAppShortcut(aumid))
-                               ?? ShellInterop.CreateAppsFolderShortcut(aumid, a.Name);
+                        if (!map.TryGetValue(a.Aumid, out path) || !File.Exists(path)) {
+                            string aumid = a.Aumid, name = a.Name;
+                            path = await Task.Run(() => ShellInterop.CreateAppsFolderShortcut(aumid, name));
+                        }
                     }
                     if (path != null)
-                        await AddExternalItemAsync(path, a.Source == "Control Panel" ? a.Name : null, null);
+                        jobs.Add((path, a.Source == "Control Panel" ? a.Name : null));
                 }
 
+                // Icons: up to 4 at a time. WhenAll keeps the original order.
+                using var gate = new SemaphoreSlim(4);
+                var models = await Task.WhenAll(jobs.Select(async j => {
+                    await gate.WaitAsync();
+                    try { return await Task.Run(() => PrepareItemAsync(j.Path, j.Title, null, null)); }
+                    finally { gate.Release(); }
+                }));
+                ExeListView.ItemsSource = null;   // detach: no row is built per Add
+                _bulkAdding = true;
+                try {
+                    var have = new HashSet<string>(ExeFiles.Select(f => f.FilePath), StringComparer.OrdinalIgnoreCase);
+                    foreach (var m in models) {
+                        if (m == null) continue;
+                        if (!have.Add(m.FilePath)) {
+                            string? copy = MakeUniqueCopy(m.FilePath);
+                            var c = copy == null ? null : await PrepareItemAsync(copy, m.Tooltip, null, null);
+                            if (c == null || !have.Add(c.FilePath)) continue;
+                            ExeFiles.Add(c);
+                            continue;
+                        }
+                        ExeFiles.Add(m);
+                    }
+                }
+                finally { _bulkAdding = false; }
+                UpdateEmptyState();
+                UpdateSingleFolderInfo();
+                RefreshListViewState();   // sets ItemsSource again
                 foreach (var g in pickedGroups) {
                     string icon = !string.IsNullOrEmpty(g.Icon) && File.Exists(g.Icon)
                         ? g.Icon
@@ -1023,6 +1107,9 @@ namespace AppGroup {
                     foreach (string p in MultiFolderPicker.Pick(_owner.Hwnd))
                         await AddExternalItemAsync(p, null, null);
                 }
+
+                _storeAppsTask = null; _localAppsTask = null; _aumidMapTask = null;
+                _ = GetStoreAppsCachedAsync(); _ = GetLocalAppsCachedAsync(); _ = GetAumidMapAsync();
             }
             catch (Exception ex) {
                 await ShowDialog("Error", $"An error occurred: {ex.Message}");
@@ -1042,7 +1129,7 @@ namespace AppGroup {
         }
 
         private static readonly ConcurrentDictionary<string, string?> RowIconCache = new(StringComparer.OrdinalIgnoreCase);
-        private static readonly SemaphoreSlim IconGate = new(4);
+        private static readonly SemaphoreSlim IconGate = new(1);
 
 
         private static async Task LoadPlaceIconAsync(Image target, ShellPlaces.Place p) {
@@ -1053,37 +1140,77 @@ namespace AppGroup {
                 finally { IconGate.Release(); }
 
                 if (png == null) return;
-                var bmp = new BitmapImage { DecodePixelWidth = 25 };
+                var bmp = new BitmapImage { DecodePixelWidth = 48 };
                 using var ms = new MemoryStream(png);
                 await bmp.SetSourceAsync(ms.AsRandomAccessStream());
                 target.Source = bmp;
             }
             catch (Exception ex) { Debug.WriteLine($"AddItems place icon: {ex.Message}"); }
         }
+        private static readonly string RowIconDir = Path.Combine(AppPaths.BaseDataPath, "RowIcons");
 
         private static async Task LoadRowIconAsync(AppRow a) {
             try {
-                string parsing = a.Path ?? ("shell:AppsFolder\\" + a.Aumid);
-                byte[]? png;
-                await IconGate.WaitAsync();
-                try {
-                    png = await Task.Run(() =>
-                        a.Source == "Control Panel"
-                            ? IconHelper.ExtractResourceIconPng(a.Path!)
-                                ?? IconHelper.ExtractResourceIconPng(Path.Combine(Environment.SystemDirectory, "control.exe"))
-                            : IconHelper.ExtractRowIconPng(parsing, 48));
+                string key = a.Aumid ?? a.Path!;
+                string cacheFile = Path.Combine(RowIconDir,
+                    Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(key))) + ".png");
+
+                byte[]? png = null;
+                if (File.Exists(cacheFile)) {
+                    png = await File.ReadAllBytesAsync(cacheFile);       // fast path: already extracted once
                 }
-                finally { IconGate.Release(); }
+                else {
+                    string parsing = a.Path ?? ("shell:AppsFolder\\" + a.Aumid);
+                    await IconGate.WaitAsync();
+                    try {
+                        png = await Task.Run(() =>
+                            a.Source == "Control Panel"
+                                ? IconHelper.ExtractResourceIconPng(a.Path!)
+                                    ?? IconHelper.ExtractResourceIconPng(Path.Combine(Environment.SystemDirectory, "control.exe"))
+                                : IconHelper.ExtractRowIconPng(parsing, 48));
+                    }
+                    finally { IconGate.Release(); }
+
+                    if (png != null && png.Length > 800) {   // a nearly empty icon PNG is very small: don't keep it
+                        try {
+                            Directory.CreateDirectory(RowIconDir);
+                            await File.WriteAllBytesAsync(cacheFile, png);
+                        }
+                        catch (Exception ex) { Debug.WriteLine($"Icon cache write: {ex.Message}"); }
+                    }
+                }
 
                 if (png == null) return;
-                var bmp = new BitmapImage { DecodePixelWidth = 25 };
+                var bmp = new BitmapImage { DecodePixelWidth = 48 };
                 using var ms = new MemoryStream(png);
                 await bmp.SetSourceAsync(ms.AsRandomAccessStream());
                 a.Icon = bmp;
             }
             catch (Exception ex) { Debug.WriteLine($"AddItems icon: {ex.Message}"); }
         }
-        // Moved out of the old AddGroupClick
+        //private static async Task LoadRowIconAsync(AppRow a) {
+        //    try {
+        //        string parsing = a.Path ?? ("shell:AppsFolder\\" + a.Aumid);
+        //        byte[]? png;
+        //        await IconGate.WaitAsync();
+        //        try {
+        //            png = await Task.Run(() =>
+        //                a.Source == "Control Panel"
+        //                    ? IconHelper.ExtractResourceIconPng(a.Path!)
+        //                        ?? IconHelper.ExtractResourceIconPng(Path.Combine(Environment.SystemDirectory, "control.exe"))
+        //                    : IconHelper.ExtractRowIconPng(parsing, 48));
+        //        }
+        //        finally { IconGate.Release(); }
+
+        //        if (png == null) return;
+        //        var bmp = new BitmapImage { DecodePixelWidth = 25 };
+        //        using var ms = new MemoryStream(png);
+        //        await bmp.SetSourceAsync(ms.AsRandomAccessStream());
+        //        a.Icon = bmp;
+        //    }
+        //    catch (Exception ex) { Debug.WriteLine($"AddItems icon: {ex.Message}"); }
+        //}
+        //// Moved out of the old AddGroupClick
         private async Task<List<GroupPick>> LoadGroupPicksAsync() {
             var existing = ExeFiles.Select(f => f.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var picks = new List<GroupPick>();
@@ -1111,7 +1238,8 @@ namespace AppGroup {
         }
 
         // Desktop apps (Start Menu shortcuts), Store apps, and System32 .cpl files in one list
-        private static Task<List<AppEntry>> LoadAppEntriesAsync() => Task.Run(() => {
+        // Fast part: Start Menu shortcuts + .cpl files
+        private static Task<List<AppEntry>> LoadLocalAppEntriesAsync() => Task.Run(() => {
             var list = new List<AppEntry>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1138,12 +1266,51 @@ namespace AppGroup {
             }
             catch (Exception ex) { Debug.WriteLine($"AddItems cpl: {ex.Message}"); }
 
-            foreach (var (name, id) in GetStoreApps())
-                if (seen.Add("store|" + id)) list.Add(new AppEntry(name, null, id, "Store app"));
-
             return list.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         });
 
+        // Slow part: started once and cached, so it can run before the dialog is opened
+        private static Task<List<(string Name, string Id)>>? _storeAppsTask;
+        private static Task<List<(string Name, string Id)>> GetStoreAppsCachedAsync() =>
+            _storeAppsTask ??= AppsFolder.GetStoreAppsAsync();
+
+
+        private static Task<List<AppEntry>>? _localAppsTask;
+        private static Task<List<AppEntry>> GetLocalAppsCachedAsync() =>
+            _localAppsTask ??= LoadLocalAppEntriesAsync();
+
+        private static Task<Dictionary<string, string>>? _aumidMapTask;
+        private static Task<Dictionary<string, string>> GetAumidMapAsync() =>
+            _aumidMapTask ??= Task.Run(BuildAumidShortcutMap);
+
+        private static Dictionary<string, string> BuildAumidShortcutMap() {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var dir in new[] {
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),
+        Environment.GetFolderPath(Environment.SpecialFolder.Programs) }) {
+                if (!Directory.Exists(dir)) continue;
+                foreach (var lnkPath in Directory.EnumerateFiles(dir, "*.lnk", SearchOption.AllDirectories)) {
+                    try {
+                        var shellLink = (ShellInterop.IShellLinkW)new ShellInterop.CShellLink();
+                        ((ShellInterop.IPersistFile)shellLink).Load(lnkPath, 0);
+                        shellLink.GetIDList(out IntPtr pidl);
+                        if (pidl == IntPtr.Zero) continue;
+                        try {
+                            Guid iid = ShellInterop.IID_IShellItem2;
+                            if (ShellInterop.SHCreateItemFromIDList(pidl, ref iid, out ShellInterop.IShellItem2 item) != 0 || item == null) continue;
+                            var key = ShellInterop.PKEY_AppUserModel_ID;
+                            if (item.GetString(ref key, out IntPtr p) != 0 || p == IntPtr.Zero) continue;
+                            string id = Marshal.PtrToStringUni(p);
+                            Marshal.FreeCoTaskMem(p);
+                            map.TryAdd(id, lnkPath);
+                        }
+                        finally { ShellInterop.CoTaskMemFree(pidl); }
+                    }
+                    catch { }
+                }
+            }
+            return map;
+        }
         // Store apps are the Get-StartApps entries whose id looks like PackageFamily!App
         private static List<(string Name, string Id)> GetStoreApps() {
             var result = new List<(string, string)>();
@@ -1158,8 +1325,10 @@ namespace AppGroup {
                 };
                 using var p = Process.Start(psi);
                 if (p == null) return result;
-                string output = p.StandardOutput.ReadToEnd();
-                p.WaitForExit(15000);
+
+                var readTask = p.StandardOutput.ReadToEndAsync();
+                if (!p.WaitForExit(15000)) { try { p.Kill(); } catch { } return result; }
+                string output = readTask.GetAwaiter().GetResult();
 
                 foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries)) {
                     string l = line.Trim();
@@ -1438,6 +1607,7 @@ namespace AppGroup {
         }
 
         private void IconGridComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) {
+            if (_updatingCombos) return;
             if (IconGridComboBox.SelectedItem != null && !regularIcon)
                 CreateGridIcon();
         }
@@ -1625,26 +1795,29 @@ namespace AppGroup {
         internal Task<bool> AddExternalItemAsync(string path, string? tooltip, string? args) =>
             AddItemCoreAsync(path, tooltip, args, null);
 
-        // iconOverride: a ready icon file (e.g. a shell place's own icon); null = work it out from the path as before
-        private async Task<bool> AddItemCoreAsync(string path, string? tooltip, string? args, string? iconOverride) {
-            Debug.WriteLine($"AddExternalItem: enter '{path}'");
-            try {
-                if (string.IsNullOrWhiteSpace(path)) {
-                    Debug.WriteLine("AddExternalItem: blank path");
-                    return false;
+        internal async Task<bool> AddItemFromExtensionAsync(string path, string? tooltip, string? args) {
+            bool added = await AddItemCoreAsync(path, tooltip, args, null);
+            if (!added) {   // ElementContext.AddItemAsync returns false without saying why: the Debug output does
+                string why;
+                try {
+                    why = string.IsNullOrWhiteSpace(path) ? "blank path"
+                          : !File.Exists(path) && !Directory.Exists(path) ? "path not found"
+                          : "already in the group, or an error (see the lines above)";
                 }
+                catch (Exception ex) { why = ex.Message; }
+                Debug.WriteLine($"AddExternalItem: '{path}' not added: {why}");
+            }
+            return added;
+        }
+
+        // iconOverride: a ready icon file (e.g. a shell place's own icon); null = work it out from the path as before
+        // Builds the row (icon work included) but does not touch ExeFiles, so several can run at once
+        private async Task<ExeFileModel?> PrepareItemAsync(string path, string? tooltip, string? args, string? iconOverride) {
+            try {
+                if (string.IsNullOrWhiteSpace(path)) return null;
                 path = Path.GetFullPath(path);
                 bool isDir = Directory.Exists(path);
-                if (!isDir && !File.Exists(path)) {
-                    Debug.WriteLine($"AddExternalItem: not found '{path}'");
-                    return false;
-                }
-
-                // Save does ExeFiles.ToDictionary(f => f.FilePath, ...): a duplicate path would throw there
-                if (ExeFiles.Any(f => string.Equals(f.FilePath, path, StringComparison.OrdinalIgnoreCase))) {
-                    Debug.WriteLine($"AddExternalItem: duplicate '{path}'");
-                    return false;
-                }
+                if (!isDir && !File.Exists(path)) return null;
 
                 string? icon = !string.IsNullOrEmpty(iconOverride) && File.Exists(iconOverride) ? iconOverride : null;
                 if (icon == null) try {
@@ -1654,38 +1827,100 @@ namespace AppGroup {
                                 ? await IconHelper.GetUrlFileIconAsync(path)
                                 : await IconCache.GetIconPathAsync(path);
                     }
-                    catch (Exception ex) {
-                        Debug.WriteLine($"AddExternalItem icon '{path}': {ex.Message}");
-                    }
+                    catch (Exception ex) { Debug.WriteLine($"PrepareItem icon '{path}': {ex.Message}"); }
 
-                // .cpl files often have no extractable icon: fall back to control.exe's
                 if (string.IsNullOrWhiteSpace(icon) || !File.Exists(icon)) {
-                    try {
-                        icon = await IconCache.GetIconPathAsync(Path.Combine(Environment.SystemDirectory, "control.exe"));
-                    }
-                    catch (Exception ex) {
-                        Debug.WriteLine($"AddExternalItem icon fallback: {ex.Message}");
-                        icon = "";
-                    }
+                    try { icon = await IconCache.GetIconPathAsync(Path.Combine(Environment.SystemDirectory, "control.exe")); }
+                    catch { icon = ""; }
                 }
 
-                ExeFiles.Add(new ExeFileModel {
+                return new ExeFileModel {
                     FileName = isDir ? new DirectoryInfo(path).Name : Path.GetFileName(path),
                     Icon = icon,
                     FilePath = path,
                     IconPath = icon,
                     Tooltip = tooltip ?? "",
                     Args = args ?? ""
-                });
-                RefreshListViewState();
-                Debug.WriteLine($"AddExternalItem: added, ExeFiles={ExeFiles.Count}");
-                return true;
+                };
             }
             catch (Exception ex) {
-                Debug.WriteLine($"AddExternalItem '{path}': {ex.Message}");
-                return false;
+                Debug.WriteLine($"PrepareItem '{path}': {ex.Message}");
+                return null;
             }
         }
+
+        // Same behavior as before for single adds (Browse, extensions, places)
+        private async Task<bool> AddItemCoreAsync(string path, string? tooltip, string? args, string? iconOverride) {
+            var model = await PrepareItemAsync(path, tooltip, args, iconOverride);
+            if (model == null) return false;
+            if (ExeFiles.Any(f => string.Equals(f.FilePath, model.FilePath, StringComparison.OrdinalIgnoreCase))) {
+                string? copy = MakeUniqueCopy(model.FilePath);
+                if (copy == null) return false;   // folder, place, group: still skipped
+                model = await PrepareItemAsync(copy, tooltip, args, iconOverride);
+                if (model == null) return false;
+            }
+            ExeFiles.Add(model);
+            RefreshListViewState();
+            return true;
+        }
+        // The same program added again: give it its own shortcut, so it has its own key (and its own args, tooltip, icon).
+        // Files only: folders, places and groups keep the "skip duplicate" behavior.
+        private static string? MakeUniqueCopy(string path) {
+            try {
+                if (!File.Exists(path) || ShellPlaces.IsPlace(path) || IsGroupShortcut(path)) return null;
+
+                string folder = Path.Combine(AppPaths.BaseDataPath, "StartAppShortcuts");
+                Directory.CreateDirectory(folder);
+
+                string baseName = Path.GetFileNameWithoutExtension(path);
+                string ext = Path.GetExtension(path);
+                bool copyFile = ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase)
+                             || ext.Equals(".url", StringComparison.OrdinalIgnoreCase);   // copied as is: keeps target, args and icon
+                string newExt = copyFile ? ext : ".lnk";                                   // anything else gets a new shortcut
+
+                for (int n = 2; n < 1000; n++) {
+                    string name = $"{baseName} ({n})";
+                    string target = Path.Combine(folder, name + newExt);
+
+                    // taken under either extension, so "X (2).lnk" and "X (2).url" never end up side by side
+                    if (File.Exists(Path.Combine(folder, name + ".lnk")) || File.Exists(Path.Combine(folder, name + ".url")))
+                        continue;
+
+                    if (copyFile) File.Copy(path, target, overwrite: false);
+                    else ShellInterop.CreateFileShortcut(path, name);   // writes <name>.lnk in the same folder
+                    return target;
+                }
+            }
+            catch (Exception ex) { Debug.WriteLine($"MakeUniqueCopy '{path}': {ex.Message}"); }
+            return null;
+        }// Deletes "<name> (n).lnk/.url" copies in StartAppShortcuts that no group uses any more.
+         // Runs after Save, so the group just saved is already in groups.json. Any doubt (unreadable json) = delete nothing.
+        private static readonly Regex CopyNamePattern = new(@" \(\d+\)\.(lnk|url)$", RegexOptions.IgnoreCase);
+
+        private static void CleanupUnusedCopies() {
+            try {
+                string folder = Path.Combine(AppPaths.BaseDataPath, "StartAppShortcuts");
+                string json = JsonConfigHelper.GetDefaultConfigPath();
+                if (!Directory.Exists(folder) || !File.Exists(json)) return;
+
+                var root = JsonNode.Parse(File.ReadAllText(json))?.AsObject();
+                if (root == null) return;
+
+                var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var group in root) {
+                    if (group.Value?["path"] is JsonObject paths)
+                        foreach (var p in paths) used.Add(p.Key);
+                }
+
+                foreach (string file in Directory.EnumerateFiles(folder)) {
+                    if (!CopyNamePattern.IsMatch(file) || used.Contains(file)) continue;
+                    try { File.Delete(file); }
+                    catch (Exception ex) { Debug.WriteLine($"Copy cleanup '{file}': {ex.Message}"); }   // in use or locked: next Save tries again
+                }
+            }
+            catch (Exception ex) { Debug.WriteLine($"CleanupUnusedCopies: {ex.Message}"); }   // parse failed: nothing deleted
+        }
+
         private void ExeListView_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) {
             if (args.DropResult == DataPackageOperation.Move
                 && IconGridComboBox.SelectedItem != null && !regularIcon)
@@ -1832,29 +2067,40 @@ namespace AppGroup {
             if (sender is Button button && button.Tag is ExeFileModel item)
                 ExeFiles.Remove(item);
 
-            ApplyExeListDisplay();
-            ApplicationCount.Text = ExeListView.Items.Count > 0
-                    ? ExeListView.Items.Count + " Items" : "Item";
+            // Manual order: the ObservableCollection already updated the list. Alphabetical shows a sorted copy, so rebuild it.
+            bool alphabetical = (SortModeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() == "Alphabetical";
+            if (alphabetical) ApplyExeListDisplay();
 
-            IconGridComboBox.Items.Clear();
-            IconGridComboBox.Items.Add("2");
-            if (ExeFiles.Count >= 9)
-                IconGridComboBox.Items.Add("3");
-            IconGridComboBox.SelectedItem = "2";
+            ApplicationCount.Text = ExeFiles.Count > 1 ? ExeFiles.Count + " Items"
+                                  : ExeFiles.Count == 1 ? "1 Item" : "";
 
             lastSelectedItem = GroupColComboBox.SelectedItem as string;
-            if (_direct) FillColumnItems(lastSelectedItem);
-            else {
-                GroupColComboBox.Items.Clear();
-                for (int i = 1; i <= ExeFiles.Count; i++)
-                    GroupColComboBox.Items.Add(i.ToString());
 
-                if (lastSelectedItem != null && int.TryParse(lastSelectedItem, out int lastIdx)) {
-                    GroupColComboBox.SelectedItem = lastIdx > ExeFiles.Count
-                        ? ExeFiles.Count.ToString()
-                        : lastSelectedItem;
+            _updatingCombos = true;   // no redraw or preview rebuild while the boxes are refilled
+            try {
+                IconGridComboBox.Items.Clear();
+                IconGridComboBox.Items.Add("2");
+                if (ExeFiles.Count >= 9)
+                    IconGridComboBox.Items.Add("3");
+                IconGridComboBox.SelectedItem = "2";
+
+                if (_direct) FillColumnItems(lastSelectedItem);
+                else {
+                    GroupColComboBox.Items.Clear();
+                    for (int i = 1; i <= ExeFiles.Count; i++)
+                        GroupColComboBox.Items.Add(i.ToString());
+
+                    if (lastSelectedItem != null && int.TryParse(lastSelectedItem, out int lastIdx)) {
+                        GroupColComboBox.SelectedItem = lastIdx > ExeFiles.Count
+                            ? ExeFiles.Count.ToString()
+                            : lastSelectedItem;
+                    }
                 }
             }
+            finally { _updatingCombos = false; }
+
+            // Now do each expensive step once
+            GroupColComboBox_SelectionChanged(GroupColComboBox, null);   // header lock + one preview update
 
             if (!regularIcon) {
                 if (ExeFiles.Count == 0) {
@@ -1862,11 +2108,10 @@ namespace AppGroup {
                     IconPreviewImage.Source = new BitmapImage(new Uri("ms-appx:///default_preview.png"));
                 }
                 else if (IconGridComboBox.SelectedItem != null) {
-                    CreateGridIcon();
+                    CreateGridIcon();   // once
                 }
             }
         }
-
 
         private void GroupNameTextBox_TextChanged(object sender, TextChangedEventArgs e) {
             if (sender is TextBox textBox) {
@@ -1991,6 +2236,7 @@ namespace AppGroup {
        showLabels, labelSize, labelPosition, headerPosition, layout, _legacyShowOnTray, sortMode, paths, openDirectly: OpenDirectlySwitch.IsOn,
        iconSize: iconSize);
                     SaveExtensionValues();   // stores the extension fields, then tells the extensions
+                    CleanupUnusedCopies();
                     Program.SyncGroupJumpLists();   // so a newly pinned icon already has its jump list
                     // clean up the field-level tempIcon
                     if (!string.IsNullOrEmpty(tempIcon) && File.Exists(tempIcon)) {
@@ -2021,6 +2267,8 @@ namespace AppGroup {
         }
 
         private string GetOldGroupName() => groupName ?? "";
+        // Definition A: "editor is not empty" = the group has at least one item
+        internal bool HasUnsavedItems => ExeFiles.Count > 0;
         private bool GroupNameExists(string candidateName, int excludeGroupId) {
             string jsonFilePath = JsonConfigHelper.GetDefaultConfigPath();
             if (!File.Exists(jsonFilePath)) return false;

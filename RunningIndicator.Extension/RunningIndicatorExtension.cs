@@ -288,6 +288,8 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
 
     private static bool IsOwnWindow(IntPtr h) => GetWindowThreadProcessId(h, out uint pid) != 0 && pid == (uint)Environment.ProcessId;
 
+    private WinEventProc? _winEventProc;   // rooted for as long as the hooks exist
+
     private void OnWinEvent(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time)
     {
         if (ev == 0x0003) { System.Threading.Interlocked.Exchange(ref _fgChanged, 1); return; }   // SYSTEM_FOREGROUND: re-check full-screen
@@ -393,7 +395,10 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
         catch (Exception ex) { Log("UI Automation timeouts unavailable: " + ex.Message); }
 
         bool periodOn = false;   // 1 ms timer resolution (so the 8 ms wait below is real) is held only while a dot is shown: it is a system-wide setting
-        WinEventProc proc = OnWinEvent;   // keep rooted while hooked
+        // Must be a field, not a local: in Release the JIT treats a local as dead after its last use (the
+        // SetWinEventHook calls), the GC then frees the delegate's thunk, and the next WinEvent crashes the process.
+        _winEventProc = OnWinEvent;
+        var proc = _winEventProc!;
         var hooks = new[]
         {
             SetWinEventHook(0x8001, 0x8003, IntPtr.Zero, proc, 0, 0, 0x2), // DESTROY..HIDE (SHOW in between)
@@ -445,6 +450,7 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
         finally
         {
             foreach (var h in hooks) if (h != IntPtr.Zero) UnhookWinEvent(h);
+            GC.KeepAlive(_winEventProc);   // only after every hook is removed
             if (periodOn) timeEndPeriod(1);
             foreach (var n in _overlays.Keys.ToList()) DestroyOverlay(n);
             _running.Clear(); _missingSince.Clear(); _presentSince.Clear();

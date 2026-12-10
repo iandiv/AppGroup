@@ -226,6 +226,9 @@ internal static class ExtensionManager {
         WriteBool(e.SettingsFile, "enabled", false);
         Faulted?.Invoke(e.Id);
         try { e.Instance?.CloseAll(); } catch { }
+        DialogService.ShowNotice("Extension turned off",
+            $"AppGroup turned off \u201C{(string.IsNullOrWhiteSpace(e.Name) ? e.Id : e.Name)}\u201D",
+            $"It failed {MaxFaults} times. You can turn it back on from the Extensions page.");
         Debug.WriteLine($"{e.Id}: disabled after {MaxFaults} errors");
     }
 

@@ -25,7 +25,7 @@ namespace HoverOpen;
 /// </summary>
 public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
 {
-    private const int DefaultDelayMs = 400;   // must match the manifest default of the "delayMs" setting
+    private const int DefaultDelayMs = 600;   // must match the manifest default of the "delayMs" setting
     private static volatile int _delayMs = DefaultDelayMs;   // set by Configure (UI thread), read by the hover thread
     // Values of the "target" setting: must match the manifest options.
     private const string TargetPinned = "Taskbar pinned icon";   // manifest default

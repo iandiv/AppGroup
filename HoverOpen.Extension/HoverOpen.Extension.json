@@ -9,18 +9,12 @@
       "version": "1.0.0",
       "date": "2026-11-26",
       "changes": [
-        "Opens a pinned AppGroup group on the taskbar when the cursor rests on its icon, exactly like a click",
-        "Works with pins that target AppGroup.exe and have arguments; a bare AppGroup.exe pin is ignored",
-        "Matches the pinned button by name, including running and pinned variants such as \"Work - 1 running window\" and \"Work pinned\"",
-        "Works on the main taskbar and on secondary monitors' taskbars",
-        "Opens once per hover: move off the icon to trigger it again",
-        "Does not fire while the left mouse button is held (dragging an icon, selecting) and does not fire again after you click the icon yourself",
-        "Does not open the group when the cursor is already resting on the icon you just clicked to start AppGroup",
-        "Pins are re-read each time the cursor enters the taskbar, so newly pinned groups work without a restart",
-        "Runs on one background thread, so a slow UI Automation call never blocks AppGroup's UI",
-        "Hover delay setting on the extension's settings page: 100 to 1500 ms in steps of 50, default 600 ms",
-        "Hover target setting: Taskbar pinned icon (default), Tray icon, or Both",
-        "Tray icons also work inside the hidden-icons flyout"
+        "Opens a pinned AppGroup group on the taskbar when the cursor rests on its icon, the same as a click; works on the main and secondary taskbars",
+        "Only pins that run AppGroup.exe with arguments count; a bare AppGroup.exe pin is ignored",
+        "Opens once per hover; does not fire while the left button is held, after you click the icon yourself, or after a right click",
+        "Pins are re-read each time the cursor enters the taskbar, so new pins work without a restart",
+        "Hover delay: 100 to 1500 ms in steps of 50 (default 600 ms)",
+        "Hover target: Taskbar pinned icon (default), Tray icon or Both; tray icons also work in the hidden-icons flyout"
       ]
     }
   ],

@@ -56,6 +56,7 @@ namespace AppGroup {
         private void BuildHeader() {
             IconHost.Child = BuildIcon();
             NameText.Text = _ext.Name;
+            UninstallItem.IsEnabled = !_ext.Bundled;   // shipped extensions live in the read-only install folder
             ToolTipService.SetToolTip(NameText, _ext.Id);   // the ID used to be in the Details tab
 
             bool hasAuthor = !string.IsNullOrWhiteSpace(_ext.Author);

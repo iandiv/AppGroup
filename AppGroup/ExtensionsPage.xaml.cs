@@ -499,8 +499,8 @@ namespace AppGroup {
             _debounce.Tick += (_, _) => Refresh();
 
             try {
-                Directory.CreateDirectory(ExtensionManager.Root);
-                _watcher = new FileSystemWatcher(ExtensionManager.Root) {
+                Directory.CreateDirectory(ExtensionManager.UserRoot);
+                _watcher = new FileSystemWatcher(ExtensionManager.UserRoot) {
                     IncludeSubdirectories = true,
                     NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName,
                     EnableRaisingEvents = true

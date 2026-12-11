@@ -3,7 +3,7 @@
   "name": "Running Indicator",
   "description": "Shows a dot on popup items whose app is running",
   "version": "1.0.0",
-  "author": "Divian",
+  "author": "IanDiv",
   "iconGlyph": "\uEF2D",
   "changelog": [
     {

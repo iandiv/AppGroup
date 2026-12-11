@@ -175,6 +175,15 @@ internal static class ExtensionUpdateChecker {
         return null;
     }
 
+    private static readonly Regex TrailingVersion = new(@"\s+v?\d+(\.\d+){1,3}$", RegexOptions.IgnoreCase);
+
+    // Release name without a trailing version ("Folder Popup v1.0.0" -> "Folder Popup"); falls back to the id.
+    private static string TitleOf(Rel r, string fallback) {
+        string name = r.Name?.Trim() ?? "";
+        if (name.Length == 0 || name.Equals(r.Tag, StringComparison.OrdinalIgnoreCase)) return fallback;
+        string cleaned = TrailingVersion.Replace(name, "").Trim();
+        return cleaned.Length > 0 ? cleaned : fallback;
+    }
     private static string Describe(Exception ex) => ex switch {
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests }
             => "GitHub's request limit was reached. Try again in a while.",
@@ -210,7 +219,7 @@ internal static class ExtensionUpdateChecker {
 
         var items = best.Select(kv => new AvailableExt(
                 kv.Key,
-                string.IsNullOrWhiteSpace(kv.Value.R.Name) || kv.Value.R.Name.Equals(kv.Value.R.Tag, StringComparison.OrdinalIgnoreCase) ? kv.Key : kv.Value.R.Name.Trim(),
+             TitleOf(kv.Value.R, kv.Key),
                 kv.Value.R.Summary ?? "",
                 kv.Value.Text,
                 kv.Value.R.AssetUrl!))

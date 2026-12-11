@@ -168,9 +168,11 @@ AppGroup v2.0.0 includes seven extensions:
 
 Each extension's changelog is on its settings page and in the [AGX releases](https://github.com/iandiv/AppGroup/releases?q=agxrelease).
 
-### Writing your own
+### Writing your own 
 
 The extension contract is a public interface with its own version. Start with the [AGX Developer Guide](https://github.com/iandiv/AppGroup/blob/master/AGX_DEVELOPER_GUIDE.md); see also the [extension contract](https://github.com/iandiv/AppGroup/blob/master/AppGroup.Extensibility/Contract.cs).
+
+To get your extension listed in **Browse**, submit it as a pull request. See [CONTRIBUTING.md](https://github.com/iandiv/AppGroup/blob/master/CONTRIBUTING.md).
 
 ## Installation
 

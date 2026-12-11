@@ -1,4 +1,4 @@
-﻿using AppGroup.Extensibility;
+using AppGroup.Extensibility;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;

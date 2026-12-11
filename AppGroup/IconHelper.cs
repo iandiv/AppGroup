@@ -859,9 +859,13 @@ namespace AppGroup {
                                 if (iconBitmap == null && exeTarget)
                                     iconBitmap = ExtractIconWithoutArrow(targetPath);
 
-                                // 3) non-exe targets (.msc, .cpl...): what Explorer shows for the .lnk
-                                if (iconBitmap == null)
-                                    iconBitmap = ExtractAppIconViaShellFactory(filePath, 256, iconOnly: true);
+                                // 3) non-exe targets (.msc, .cpl, .chm...): what Explorer shows for the .lnk
+                                if (iconBitmap == null) {
+                                    // 256 returns a small framed icon for some file types; 48 is what the Add items list uses and it is correct
+                                    using var small = ExtractAppIconViaShellFactory(filePath, 48, iconOnly: true);
+                                    if (small != null) iconBitmap = FitImageToSquare(small, 256);
+                                }
+
 
                                 // 4) any other target
                                 if (iconBitmap == null && !string.IsNullOrEmpty(targetPath) && File.Exists(targetPath))
@@ -1687,7 +1691,7 @@ namespace AppGroup {
             catch (Exception ex) { Debug.WriteLine($"ExtractResourceIconPng '{file}': {ex.Message}"); return null; }
             finally { if (icons[0] != IntPtr.Zero) NativeMethods.DestroyIcon(icons[0]); }
         }
-   
+
 
 
     }

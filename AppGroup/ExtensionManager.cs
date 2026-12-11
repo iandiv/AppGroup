@@ -1147,7 +1147,7 @@ internal static class ExtensionManager {
                 using (var rs = asm.GetManifestResourceStream(res)!)
                 using (var fs = File.Create(tmp)) rs.CopyTo(fs);
                 pkg = ReadPackage(tmp);
-                if (pkg == null) continue;
+                if (pkg == null) { Debug.WriteLine($"Seed {res}: not a valid package"); continue; }
 
                 string id = pkg.Id;
                 string marker = Path.Combine(SeededDir, id);
@@ -1161,7 +1161,7 @@ internal static class ExtensionManager {
                     string? cur = JsonNode.Parse(File.ReadAllText(installedMf!))?["version"]?.GetValue<string>();
                     if (!(Version.TryParse(pkg.Version, out var vs) && (!Version.TryParse(cur, out var vc) || vs > vc))) continue;   // not newer
                 }
-                else if (File.Exists(marker)) continue;   // the user uninstalled it
+                else if (File.Exists(marker)) { Debug.WriteLine($"Seed {id}: skipped, it was uninstalled earlier (.seeded marker)"); continue; }   // the user uninstalled it
 
                 var r = InstallCore(tmp, null);
                 if (!r.Success) { Debug.WriteLine($"Seed {id}: {r.Message}"); continue; }
@@ -1221,6 +1221,11 @@ internal static class ExtensionManager {
             movedAside |= CopyDir(d, Path.Combine(dst, name));
         }
         return movedAside;
+    }
+
+    private static bool SameFile(string a, string b) {
+        try { return File.Exists(b) && new FileInfo(a).Length == new FileInfo(b).Length && File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b)); }
+        catch { return false; }
     }
 
     /// <summary>
@@ -1367,10 +1372,22 @@ internal static class ExtensionManager {
             if ((n["contract"]?.GetValue<int>() ?? 1) > ContractVersion)
                 return new ExtInstallResult(false, "This extension needs a newer version of AppGroup.");
 
-            // Compiled XAML (.xbf) is resolved next to the exe, which is read-only in an installed (non-portable) app.
-            if (!AppPaths.UsePortableMode && Directory.Exists(Path.Combine(src, dllBase)) &&
-                Directory.GetFiles(Path.Combine(src, dllBase), "*.xbf", SearchOption.AllDirectories).Length > 0)
-                return new ExtInstallResult(false, "This extension has compiled XAML windows, which the installed version of AppGroup cannot load from a user folder. Use the portable version.");
+            // Compiled XAML (.xbf) is resolved only next to the exe. Portable: the resources copy below puts it there. Otherwise place it there now.
+            // When the exe folder is read-only (Program Files) that works only if the same files are already there (the build put them there).
+            string xres = Path.Combine(src, dllBase);
+            if (!AppPaths.UsePortableMode && Directory.Exists(xres))
+                foreach (var f in Directory.GetFiles(xres, "*.xbf", SearchOption.AllDirectories)) {
+                    string dest = Path.Combine(AppContext.BaseDirectory, dllBase, Path.GetRelativePath(xres, f));
+                    try {
+                        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                        File.Copy(f, dest, true);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+                        if (!SameFile(f, dest))
+                            return new ExtInstallResult(false, "This extension has compiled XAML windows. They must be placed next to AppGroup.exe, and this installation cannot write there. Use the portable version, or install AppGroup in a folder you can write to.");
+                    }
+                    File.Delete(f);   // the temp copy only: it must not also land in the user resources folder
+                }
 
             string target = Path.Combine(UserRoot, id);
             string resTarget = AppPaths.UsePortableMode ? Path.Combine(AppContext.BaseDirectory, dllBase) : Path.Combine(UserRoot, ".res", dllBase);

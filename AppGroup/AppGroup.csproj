@@ -199,9 +199,9 @@
 	</ItemGroup>
 
 	<!-- Pre-installed extensions are packed into AppGroup.exe as embedded zips with the .agx layout (dll, json, png, element xaml,
-	     and the resource folder without its .xbf files). The host installs them at first run into config\Extension (portable) or
+	     and the resource folder, .xbf files included so a reinstall restores them). The host installs them at first run into config\Extension (portable) or
 	     %LocalAppData%\AppGroup\Extension, so no Extension folder is shipped next to the exe. -->
-	<Target Name="EmbedExtensions" BeforeTargets="AssignTargetPaths" Condition="'@(ExtensionDll)' != ''">
+	<Target Name="EmbedExtensions" DependsOnTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths" Condition="'@(ExtensionDll)' != ''">
 		<PropertyGroup>
 			<_ExtStage>$(IntermediateOutputPath)extseed\</_ExtStage>
 		</PropertyGroup>
@@ -217,11 +217,11 @@
 					  Exclude="%(_Ext.ExtDir)%(_Ext.Filename).deps.json;%(_Ext.ExtDir)%(_Ext.Filename).pdb;%(_Ext.ExtDir)%(_Ext.Filename).agx">
 				<Dest>%(_Ext.Stage)</Dest>
 			</_ExtFile>
-			<_ExtResFile Include="%(_Ext.ExtDir)%(_Ext.Filename)\**\*"
-						 Exclude="%(_Ext.ExtDir)%(_Ext.Filename)\**\*.xbf">
+			<_ExtResFile Include="%(_Ext.ExtDir)%(_Ext.Filename)\**\*">
 				<Dest>%(_Ext.Stage)%(_Ext.Filename)\</Dest>
 			</_ExtResFile>
 		</ItemGroup>
+		<Message Importance="high" Text="EmbedExtensions: @(_Ext->Count()) extensions, @(_ExtFile->Count()) files, @(_ExtResFile->Count()) resource files" />
 		<Copy SourceFiles="@(_ExtFile)" DestinationFiles="@(_ExtFile->'%(Dest)%(Filename)%(Extension)')" />
 		<Copy SourceFiles="@(_ExtResFile)" DestinationFiles="@(_ExtResFile->'%(Dest)%(RecursiveDir)%(Filename)%(Extension)')" />
 		<ZipDirectory SourceDirectory="%(_Ext.Stage)" DestinationFile="$(_ExtStage)%(_Ext.Filename).zip" />

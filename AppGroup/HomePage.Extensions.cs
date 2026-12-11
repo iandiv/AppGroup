@@ -12,7 +12,7 @@ namespace AppGroup {
             Debug.WriteLine($"[ext] SafeMode={ExtensionManager.SafeMode} " +
     $"menuElements={ExtensionManager.Elements("home.menu").Count} " +
     $"discovered={string.Join(",", ExtensionManager.Discover().Select(x => $"{x.Id}:{x.Enabled}:{x.Elements.Count}"))} " +
-    $"root={ExtensionManager.Root}");
+    $"userRoot={ExtensionManager.UserRoot}");
             if (!_elementSlotsRegistered) {
                 // HomeHeaderHost = right strip (default). HomeHeaderLeftHost = beside the group count ("align": "left").
                 _elementHost.Register("home.header", HomeHeaderHost, left: HomeHeaderLeftHost);

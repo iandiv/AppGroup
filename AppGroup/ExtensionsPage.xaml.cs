@@ -451,8 +451,11 @@ namespace AppGroup {
             bool hasUpdate = ExtensionUpdateChecker.TryGet(a.Id, out var upd);
 
             var icon = new Grid { Width = 40, Height = 40, VerticalAlignment = VerticalAlignment.Center };
-            icon.Children.Add(new FontIcon { Glyph = "\uEA86", FontSize = 24 });   // a release has no icon: the default glyph
-
+            var inst = ExtensionManager.Get(a.Id);   // installed: same icon as the Installed tab
+            if (inst?.IconPath != null)
+                icon.Children.Add(new Image { Stretch = Stretch.Uniform, Source = new BitmapImage(new Uri(inst.IconPath)) });
+            else
+                icon.Children.Add(new FontIcon { Glyph = string.IsNullOrEmpty(inst?.IconGlyph) ? "\uEA86" : inst.IconGlyph, FontSize = 24 });
             var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             title.Children.Add(new TextBlock { Text = a.Title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Bottom });
             title.Children.Add(new TextBlock { Text = $"v{a.Version}", Opacity = 0.5, FontSize = 11, VerticalAlignment = VerticalAlignment.Bottom });

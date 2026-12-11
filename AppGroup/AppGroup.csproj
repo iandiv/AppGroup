@@ -198,31 +198,46 @@
 		<ProjectReference Include="..\TaskbarSeparator.Extension\TaskbarSeparator.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
 	</ItemGroup>
 
-	<!-- Copy each extension's dll, json, xaml and png to <output>\Extension\<Name>\ -->
-	<Target Name="CopyExtensions" AfterTargets="Build" Condition="'@(ExtensionDll)' != ''">
+	<!-- Pre-installed extensions are packed into AppGroup.exe as embedded zips with the .agx layout (dll, json, png, element xaml,
+	     and the resource folder without its .xbf files). The host installs them at first run into config\Extension (portable) or
+	     %LocalAppData%\AppGroup\Extension, so no Extension folder is shipped next to the exe. -->
+	<Target Name="EmbedExtensions" BeforeTargets="AssignTargetPaths" Condition="'@(ExtensionDll)' != ''">
+		<PropertyGroup>
+			<_ExtStage>$(IntermediateOutputPath)extseed\</_ExtStage>
+		</PropertyGroup>
+		<RemoveDir Directories="$(_ExtStage)" />
 		<ItemGroup>
 			<_Ext Include="@(ExtensionDll)">
-				<ExtName>$([System.String]::Copy('%(Filename)').Replace('.Extension',''))</ExtName>
 				<ExtDir>%(RootDir)%(Directory)</ExtDir>
+				<Stage>$(_ExtStage)%(Filename)\</Stage>
 			</_Ext>
 		</ItemGroup>
 		<ItemGroup>
 			<_ExtFile Include="%(_Ext.ExtDir)%(_Ext.Filename).*"
 					  Exclude="%(_Ext.ExtDir)%(_Ext.Filename).deps.json;%(_Ext.ExtDir)%(_Ext.Filename).pdb;%(_Ext.ExtDir)%(_Ext.Filename).agx">
-				<Dest>$(OutDir)Extension\%(_Ext.ExtName)\</Dest>
+				<Dest>%(_Ext.Stage)</Dest>
 			</_ExtFile>
+			<_ExtResFile Include="%(_Ext.ExtDir)%(_Ext.Filename)\**\*"
+						 Exclude="%(_Ext.ExtDir)%(_Ext.Filename)\**\*.xbf">
+				<Dest>%(_Ext.Stage)%(_Ext.Filename)\</Dest>
+			</_ExtResFile>
 		</ItemGroup>
-		<Copy SourceFiles="@(_ExtFile)"
-			  DestinationFiles="@(_ExtFile->'%(Dest)%(Filename)%(Extension)')"
-			  SkipUnchangedFiles="true" />
+		<Copy SourceFiles="@(_ExtFile)" DestinationFiles="@(_ExtFile->'%(Dest)%(Filename)%(Extension)')" />
+		<Copy SourceFiles="@(_ExtResFile)" DestinationFiles="@(_ExtResFile->'%(Dest)%(RecursiveDir)%(Filename)%(Extension)')" />
+		<ZipDirectory SourceDirectory="%(_Ext.Stage)" DestinationFile="$(_ExtStage)%(_Ext.Filename).zip" />
+		<ItemGroup>
+			<EmbeddedResource Include="@(_Ext->'$(_ExtStage)%(Filename).zip')">
+				<LogicalName>AppGroup.Ext.%(Filename).zip</LogicalName>
+			</EmbeddedResource>
+		</ItemGroup>
 	</Target>
 
 	<!-- XAML resource folder of each extension (<Name>.Extension\*.xbf) goes next to AppGroup.exe.
-	     Extensions with a compiled XAML window (FolderPopup, NestedGroups) cannot load without it. -->
-	<Target Name="CopyExtensionResources" AfterTargets="CopyExtensions" Condition="'@(ExtensionDll)' != ''">
+	     Extensions with a compiled XAML window (FolderPopup, NestedGroups) cannot load without it: WinUI resolves it only there. -->
+	<Target Name="CopyExtensionResources" AfterTargets="Build" Condition="'@(ExtensionDll)' != ''">
 		<ItemGroup>
-			<_ExtRes Include="%(_Ext.ExtDir)%(_Ext.Filename)\**\*">
-				<Dest>$(OutDir)%(_Ext.Filename)\</Dest>
+			<_ExtRes Include="%(ExtensionDll.RootDir)%(ExtensionDll.Directory)%(ExtensionDll.Filename)\**\*">
+				<Dest>$(OutDir)%(ExtensionDll.Filename)\</Dest>
 			</_ExtRes>
 		</ItemGroup>
 		<Copy SourceFiles="@(_ExtRes)"
@@ -230,39 +245,21 @@
 			  SkipUnchangedFiles="true" />
 	</Target>
 
-	<!-- Extensions that ship with AppGroup but start turned off. The host reads "enabled" from
-	     Extension\<id>\settings.json. An existing file is never overwritten, so a user's choice
-	     (or your own toggle while developing) is kept. The .agx has no settings.json, so installing
-	     the extension from its package is enabled by default. -->
-	<ItemGroup>
-		<DisabledByDefault Include="HoverOpen" />
-	</ItemGroup>
-	<Target Name="DisableByDefault" AfterTargets="CopyExtensions">
-		<WriteLinesToFile File="$(OutDir)Extension\%(DisabledByDefault.Identity)\settings.json"
-						  Lines='{ "enabled": false, "groups": {} }'
-						  Overwrite="true"
-						  Condition="!Exists('$(OutDir)Extension\%(DisabledByDefault.Identity)\settings.json')" />
-	</Target>
-
-	<!-- Publish only copies what it knows about, so bring the Extension folder (dlls, jsons,
-	     settings.json) and each extension's XAML resource folder from the build output into the publish folder. -->
+	<!-- Publish only copies what it knows about, so bring each extension's XAML resource folder from the build output into the publish folder.
+	     The extensions themselves are embedded in AppGroup.exe. -->
 	<Target Name="PublishExtensions" AfterTargets="Publish">
 		<ItemGroup>
-			<_PubExt Include="$(OutDir)Extension\**\*.*" />
 			<_PubRes Include="$(OutDir)*.Extension\**\*.*" />
 		</ItemGroup>
-		<Copy SourceFiles="@(_PubExt)"
-			  DestinationFiles="@(_PubExt->'$(PublishDir)Extension\%(RecursiveDir)%(Filename)%(Extension)')"
-			  SkipUnchangedFiles="true" />
 		<Copy SourceFiles="@(_PubRes)"
 			  DestinationFiles="@(_PubRes->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')"
 			  SkipUnchangedFiles="true" />
 	</Target>
 
 	<!-- The extension projects flag their .json/.xaml/.png with CopyToOutputDirectory, so MSBuild also drops them next to
-	     AppGroup.exe. The host only reads Extension\<id>\, so those copies are unused duplicates: delete them (build and publish).
+	     AppGroup.exe. The host installs from the embedded zips, so those copies are unused duplicates: delete them (build and publish).
 	     Only top-level files of these patterns are removed; the <Name>.Extension\ resource folders are untouched. -->
-	<Target Name="CleanExtensionDuplicates" AfterTargets="CopyExtensions">
+	<Target Name="CleanExtensionDuplicates" AfterTargets="CopyExtensionResources">
 		<ItemGroup>
 			<_DupExt Include="$(OutDir)*.Extension.json;$(OutDir)*.Extension.*.xaml;$(OutDir)*.Extension.png" />
 		</ItemGroup>

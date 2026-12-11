@@ -1,4 +1,3 @@
-
 > [!NOTE]
 > Download only from this official repository: [github.com/iandiv/AppGroup](https://github.com/iandiv/AppGroup). 
 
@@ -17,13 +16,7 @@
 
  
   </a>
-  <a href="https://github.com/topics/windows-tools">
-    <img width="300" height="90" alt="AppGroup ranked #2 in windows-tools" src="https://github.com/user-attachments/assets/d2da5dcc-8ce0-49ca-bf46-48ff43a9a813" />
 
-  
-
-  
-  </a>
 
 </p>
 
@@ -34,7 +27,7 @@
 
 
 
-**[⬇ Download (Setup, Bundled)](https://github.com/iandiv/AppGroup/releases/latest)** · [Quick start](#quick-start) · [Demo](#see-it-in-action) · [FAQ](#faq) · [Get help](#help-and-support)
+**[⬇ Download (Setup, Bundled)](https://github.com/iandiv/AppGroup/releases/latest)** · [Quick start](#quick-start) · [Demo](#see-it-in-action) · [Extensions](#agx-extensions) · [FAQ](#faq) · [Get help](#help-and-support)
 
 <p align="center">
   
@@ -48,7 +41,7 @@
 
 </div>
 
-AppGroup is a free, open-source (MIT) taskbar organizer and app launcher for Windows. It keeps the familiar Windows taskbar workflow: you pin a shortcut, and AppGroup supplies the popup and the group's contents. Built with WinUI 3, its popups are designed to look and feel like a part of Windows 11, matching the Start menu and the Quick Settings and notification panels, in both Light and Dark mode.
+AppGroup is a free, open-source (MIT) taskbar organizer and app launcher for Windows. It keeps the familiar Windows taskbar workflow: you pin a shortcut, and AppGroup supplies the popup and the group's contents. Built with WinUI 3, its popups are designed to look and feel like a part of Windows 11, matching the Start menu and the Quick Settings and notification panels, in both Light and Dark mode. Since v2.0.0, AppGroup is also extensible: features such as Show on Tray run as [AGX extensions](#agx-extensions), and anyone can write their own.
 
 ## Why AppGroup?
 
@@ -65,7 +58,7 @@ And it doesn't look bolted on: AppGroup follows Windows 11 design (rounded corne
 ## Quick start
 
 1. **[Download Setup (Bundled)](https://github.com/iandiv/AppGroup/releases/latest)** and run the installer. It includes .NET 8, so there is nothing else to install. (Prefer no installer? Use **Portable (Bundled)** from the same page.)
-2. **Create a group and add apps.** Click **+** in AppGroup, name the group, then click **+** inside it or drag apps in from the Start Menu or `shell:AppsFolder`.
+2. **Create a group and add apps.** Click **+** in AppGroup, name the group, then click **+** inside it to open the searchable **Add items** dialog, or drag apps in from the Start Menu or `shell:AppsFolder`.
 3. **Drag the group icon onto the taskbar.** Click it to open the popup and launch an app.
 
 ## How a group works
@@ -127,15 +120,16 @@ https://github.com/user-attachments/assets/ed518124-53a7-40c4-97cb-42d7ac331d63
 
 ### Groups
 - Create, edit, delete, and duplicate groups
-- **Subgroups:** add a group as an item inside another group; it opens as its own popup
-- Reorder groups and apps by drag and drop, or sort groups alphabetically (disables manual reordering)
+- **Subgroups:** add a group as an item inside another group; it opens as its own popup, and can use its own settings or its parent's (**Nested Groups** extension)
+- **Add items** dialog: search apps, groups, and places (This PC, Network, Recycle Bin); select multiple files or folders, or drag items into the editor
+- Reorder groups and items by drag and drop, or sort a group's items alphabetically (disables manual reordering for that group)
 - Pin a group shortcut by dragging its icon to the taskbar or desktop
-- Jumplist actions: **Edit this Group** and **Launch All** (toggle in Settings)
+- Jumplist actions: **Edit this Group**, **Open AppGroup**, and **Launch All** (toggle in Settings)
 
 ### Appearance
 - **Native Windows 11 look:** popups styled after the Start menu and Quick Settings, with Light and Dark mode and accent colors
 - **Icon styles:** single icon, or an auto-generated grid icon from the apps' icons
-- **Layouts:** Default or Card; adjustable grid columns
+- **Layouts:** Default or Card; adjustable grid columns and icon size (Tiny, Small, Normal, Large)
 - Accent-colored group backgrounds; show or hide group name headers (Top or Bottom)
 - Dark and Light mode, set independently for the main window and popup
 - `.exe` files as custom icons; custom tooltips; per-app launch arguments
@@ -148,12 +142,35 @@ https://github.com/user-attachments/assets/ed518124-53a7-40c4-97cb-42d7ac331d63
 - Run apps as Administrator
 
 ### Import, export, and system
-- `.agz` (AppGroupZip) files for import, export, backup, and sharing; preview and select groups before importing; imports are appended, never overwriting
+- `.agz` (AppGroupZip) files for import, export, backup, and sharing; preview and select groups before importing; new group names are added, and AppGroup asks before overwriting a group with the same name
 - Import from **TaskbarGroups** ([migration steps](#coming-from-taskbargroups-or-taskbargroupsfluent))
 - System tray support, run at startup, grayscale taskbar icon option
 - Supports taskbars positioned at the top, bottom, left, or right
 - Icon cache for faster loading; taskbar icons refresh when group icons change
-- Built-in update notifier
+- In-app updater for AppGroup, separate from the extension updater (see [Updating](#updating))
+- Fault protection: AppGroup disables failing extensions and falls back to Safe mode after an unexpected exit
+
+## AGX extensions
+
+Since v2.0.0, AppGroup has an extension platform. Built-in features such as Show on Tray run as AGX extensions, so they can be disabled, uninstalled, or updated on their own. Manage them on the **Extensions** page, which has **Installed** and **Browse** tabs. Installing or updating an extension requires a trust confirmation.
+
+AppGroup v2.0.0 includes seven extensions:
+
+| Extension | What it does |
+|---|---|
+| **Folder Popup** | Opens folders as popups, including in groups mixed with apps |
+| **Nested Groups** | Opens groups inside groups |
+| **Hover to Open** | Opens a group when you hover over its taskbar or tray icon |
+| **Show on Tray** | Adds a group icon to the system tray |
+| **Taskbar Separator** | A blank, pinnable taskbar icon with adjustable height, rotation, and opacity |
+| **Running Indicator** | Shows a dot below running apps in a popup and optionally on pinned group icons |
+| **Group Hotkeys** | Opens a group with a global shortcut |
+
+Each extension's changelog is on its settings page and in the [AGX releases](https://github.com/iandiv/AppGroup/releases?q=agxrelease).
+
+### Writing your own
+
+The extension contract is a public interface with its own version. Start with the [AGX Developer Guide](https://github.com/iandiv/AppGroup/blob/master/AGX_DEVELOPER_GUIDE.md); see also the [extension contract](https://github.com/iandiv/AppGroup/blob/master/AppGroup.Extensibility/Contract.cs).
 
 ## Installation
 
@@ -171,6 +188,13 @@ Download from the [latest release](https://github.com/iandiv/AppGroup/releases/l
 > [!NOTE]
 > Since v1.6.0, portable versions store groups in their own folder (standard installs use `AppData\Local\AppGroup\Groups`). If your groups don't appear after upgrading, export them as an `.agz` file from the old version and import it into the portable one.
 
+## Updating
+
+AppGroup and its extensions are updated separately.
+
+- **AppGroup:** on **About**, use **Check for updates** and **Download**. AppGroup picks the matching Setup or Portable package (including the Bundled variant) and checks its SHA-256 digest when GitHub provides one. Setup launches its installer; Portable keeps its `config` and restarts after the update when its folder is writable. If self-update isn't available, AppGroup opens the GitHub release page. You can also turn on **Check for updates on startup**.
+- **Extensions:** in **Extensions > Installed**, use **Check for updates**, then **Update** on an extension. This updates extensions only, not AppGroup itself.
+
 ## How to Use
 
 ### Add apps
@@ -182,7 +206,7 @@ Click **+** inside a group, or drag and drop. Regular and UWP apps can be dragge
 - **Header:** enable *Show Header*, choose Top or Bottom
 - **Layout:** Default or Card
 - **Icon style:** *Regular* (pick any icon file) or *Grid* (auto-generated from app icons)
-- **Grid columns** and **Labels** (*Show Labels*, Bottom or Right)
+- **Grid columns**, **Icon size**, **Sort Order** (Manual or Alphabetical), and **Labels** (*Show Labels*, Bottom or Right)
 
 ### Pin a group to the taskbar
 - **Option A:** drag the group icon onto the taskbar.
@@ -193,20 +217,17 @@ Add an existing group as an item inside another group. Selecting it opens its ow
 
 ### Back up or share groups (`.agz`)
 1. Click **⋮** → **Export** to save groups as an `.agz` file.
-2. To restore: **⋮** → **Import** → **`.agz`**, check or uncheck groups in the preview, and confirm. Selected groups are appended to your setup.
+2. To restore: **⋮** → **Import** → **`.agz`**, check or uncheck groups in the preview, and confirm. New group names are added; if a name already exists, AppGroup asks before overwriting that group.
 
 ## Coming from TaskbarGroups or TaskbarGroupsFluent?
 
 You can migrate your existing groups:
 
 1. Click **⋮** → **Import** → **TaskbarGroups**.
-2. Select the folder that **contains** `config`, then click **Select Folder**.
+2. Select either the folder that **contains** `config` or the `config` folder itself, then click **Select Folder**.
    - **TaskbarGroupsFluent:** paste `%APPDATA%\Jack Schierbeck` into the address bar, press Enter, then select the `taskbar-groups` folder.
    - **TaskbarGroups:** locate your TaskbarGroups folder.
-3. Pick the groups to include and confirm. They are appended to your existing groups.
-
-> [!NOTE]
-> Select the parent folder, not the `config` folder itself. Selecting `config` directly isn't supported yet.
+3. Pick the groups to include and confirm. Shortcut paths, arguments, and available icons are carried over. If a group name already exists, AppGroup asks before overwriting it.
 
 ## Security and VirusTotal reports
 
@@ -237,13 +258,22 @@ Yes. It is free and open source under the [MIT License](LICENSE).
 Windows 10 version 1809 (build 17763) or later, including Windows 11. Check the [release notes](https://github.com/iandiv/AppGroup/releases) for requirements specific to a release.
 
 ### Can I add UWP / Microsoft Store apps like Calculator or Settings?
-Yes. Drag them from the Start Menu or `shell:AppsFolder` into a group.
+Yes. Drag them from the Start Menu or `shell:AppsFolder` into a group, or find them in the **Add items** dialog.
 
 ### Can I launch all apps in a group at once?
-Yes, with the **Launch All** jumplist action (it can be toggled in Settings).
+Yes, with **Launch All** from the jumplist or a popup item's right-click menu (toggle in Settings). Show on Tray icons offer it too.
 
 ### Can I put one group inside another?
-Yes. Add an existing group as an item in another group; it opens as its own popup.
+Yes. Add an existing group as an item in another group. With the **Nested Groups** extension enabled, it opens as its own popup.
+
+### What are AGX extensions?
+Optional features that run on top of AppGroup, such as Show on Tray or Group Hotkeys. You can disable, uninstall, or update each one separately, and anyone can write one. See [AGX extensions](#agx-extensions).
+
+### How do I update AppGroup and its extensions?
+Separately. AppGroup updates from **About**, and extensions update from **Extensions > Installed**. See [Updating](#updating).
+
+### What happens if an extension crashes?
+AppGroup catches failing extensions and can disable one that keeps failing. After an unexpected exit, it tries to find the cause; if it can't, it starts in Safe mode without loading extensions.
 
 ### Can I migrate from TaskbarGroups?
 Yes. See [Coming from TaskbarGroups or TaskbarGroupsFluent?](#coming-from-taskbargroups-or-taskbargroupsfluent).

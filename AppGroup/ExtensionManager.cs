@@ -1,4 +1,4 @@
-﻿using AppGroup.Extensibility;
+using AppGroup.Extensibility;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -58,12 +58,13 @@ internal sealed class ExtensionEntry {
     public bool Enabled = true;
     public IAppGroupExtension? Instance;
     public string DllPath => Path.Combine(Dir, DllBase + ".dll");
-    public bool Bundled;   // lives in the shipped (read-only) Extension folder
     public string SettingsFile => Path.Combine(ExtensionManager.UserRoot, Path.GetFileName(Dir), "settings.json");
-    /// <summary>XAML/dependency resource folder. Next to the exe when shipped or portable, else under the user folder (the exe folder is read-only).</summary>
-    public string ResDir => Bundled || AppPaths.UsePortableMode
+    /// <summary>XAML/dependency resource folder. Next to the exe in portable mode, else under the user folder (the exe folder is read-only).</summary>
+    public string ResDir => AppPaths.UsePortableMode
         ? Path.Combine(AppContext.BaseDirectory, DllBase)
         : Path.Combine(ExtensionManager.UserRoot, ".res", DllBase);
+    /// <summary>Compiled XAML (.xbf) is always resolved next to the exe, so that folder exists there in non-portable mode too.</summary>
+    public string ExeResDir => Path.Combine(AppContext.BaseDirectory, DllBase);
     public string[] Decorates = Array.Empty<string>();
     public string[] Intercepts = Array.Empty<string>();
     public string[] Capabilities = Array.Empty<string>();
@@ -74,8 +75,6 @@ internal static class ExtensionManager {
     public const int ContractVersion = 1;
     /// <summary>Name of the extension that was running when the last session died (it is now disabled). Null when nobody was blamed.</summary>
     public static string? BlamedName { get; private set; }
-    /// <summary>Shipped extensions (read-only at runtime).</summary>
-    public static string Root => Path.Combine(AppContext.BaseDirectory, "Extension");
     /// <summary>Writable: settings.json, markers, logs and extensions installed from an .agx.</summary>
     public static string UserRoot => AppPaths.ExtensionDataPath;
     private static string Pending => Path.Combine(UserRoot, ".pending");
@@ -372,8 +371,8 @@ internal static class ExtensionManager {
         var previous = _all;
         var fresh = new Dictionary<string, ExtensionEntry>(StringComparer.OrdinalIgnoreCase);
 
-        // Shipped first, then user-installed: on the same id the user's copy replaces the shipped one.
-        var dirs = new[] { Root, UserRoot }.Where(Directory.Exists).SelectMany(r => Directory.GetDirectories(r)).ToList();
+        SeedShipped();   // pre-installed extensions are installed into UserRoot once, so every extension is installed the same way
+        var dirs = new[] { UserRoot }.Where(Directory.Exists).SelectMany(r => Directory.GetDirectories(r)).ToList();
         {
             foreach (var dir in dirs) {
                 if (Path.GetFileName(dir).StartsWith('.')) continue;
@@ -387,7 +386,6 @@ internal static class ExtensionManager {
 
                     var e = new ExtensionEntry {
                         Dir = dir,
-                        Bundled = string.Equals(Path.GetDirectoryName(dir), Root, StringComparison.OrdinalIgnoreCase),
                         DllBase = dllBase,
                         Id = n["id"]!.GetValue<string>(),
                         Name = n["name"]?.GetValue<string>() ?? Path.GetFileName(dir),
@@ -1124,6 +1122,64 @@ internal static class ExtensionManager {
         catch (Exception ex) { Debug.WriteLine($"Write {file}: {ex.Message}"); }
     }
 
+    // ───────────── pre-installed extensions ─────────────
+    //
+    // The extensions that ship with AppGroup are embedded in AppGroup.exe as zips with the .agx layout (AppGroup.csproj, EmbedExtensions),
+    // so no Extension folder sits next to the exe. The first Discover installs them with InstallCore, exactly like "Install from file",
+    // into UserRoot (config\Extension in portable mode, %LocalAppData%\AppGroup\Extension otherwise). After that they load, update and
+    // uninstall like any other extension. .seeded\<id> records an id that was installed, so an extension the user uninstalled is not
+    // installed again at the next start. A newer shipped version replaces the installed one (settings.json is kept).
+
+    private const string SeedPrefix = "AppGroup.Ext.";
+    private static readonly string[] _disabledByDefault = { "HoverOpen" };   // ship turned off; the user switches them on
+    private static readonly object _seedLock = new();
+    private static bool _seeded;
+    private static string SeededDir => Path.Combine(UserRoot, ".seeded");
+
+    private static void SeedShipped() {
+        lock (_seedLock) { if (_seeded) return; _seeded = true; }
+        var asm = typeof(ExtensionManager).Assembly;
+        foreach (var res in asm.GetManifestResourceNames()
+                     .Where(r => r.StartsWith(SeedPrefix, StringComparison.Ordinal) && r.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))) {
+            string tmp = Path.Combine(Path.GetTempPath(), "AppGroup_seed_" + Guid.NewGuid().ToString("N") + ".agx");
+            ExtPackageInfo? pkg = null;
+            try {
+                using (var rs = asm.GetManifestResourceStream(res)!)
+                using (var fs = File.Create(tmp)) rs.CopyTo(fs);
+                pkg = ReadPackage(tmp);
+                if (pkg == null) continue;
+
+                string id = pkg.Id;
+                string marker = Path.Combine(SeededDir, id);
+                string target = Path.Combine(UserRoot, id);
+                // The folder alone does not mean "installed": it also holds settings.json when the extension was removed or never installed.
+                var installedMf = Directory.Exists(target) ? Directory.GetFiles(target, "*.Extension.json").FirstOrDefault() : null;
+                bool fresh = installedMf == null;
+                if (!fresh) {
+                    Directory.CreateDirectory(SeededDir);   // already installed (maybe updated from GitHub): uninstalling it must not bring the shipped copy back
+                    File.WriteAllBytes(marker, Array.Empty<byte>());
+                    string? cur = JsonNode.Parse(File.ReadAllText(installedMf!))?["version"]?.GetValue<string>();
+                    if (!(Version.TryParse(pkg.Version, out var vs) && (!Version.TryParse(cur, out var vc) || vs > vc))) continue;   // not newer
+                }
+                else if (File.Exists(marker)) continue;   // the user uninstalled it
+
+                var r = InstallCore(tmp, null);
+                if (!r.Success) { Debug.WriteLine($"Seed {id}: {r.Message}"); continue; }
+                Directory.CreateDirectory(SeededDir);
+                File.WriteAllBytes(marker, Array.Empty<byte>());
+
+                string settings = Path.Combine(target, "settings.json");
+                if (fresh && !File.Exists(settings) && _disabledByDefault.Contains(id, StringComparer.OrdinalIgnoreCase))
+                    File.WriteAllText(settings, "{ \"enabled\": false, \"groups\": {} }");
+            }
+            catch (Exception ex) { Debug.WriteLine($"Seed {res}: {ex.Message}"); }
+            finally {
+                try { File.Delete(tmp); } catch { }
+                try { if (pkg?.IconPath != null) File.Delete(pkg.IconPath); } catch { }
+            }
+        }
+    }
+
     // ───────────── file removal (a loaded DLL can be moved but not deleted) ─────────────
 
     private static void RemoveFiles(string dir, bool keepSettings) {
@@ -1191,7 +1247,7 @@ internal static class ExtensionManager {
 
     /// <summary>Call on the UI thread (it closes the extension's windows first).</summary>
     public static async Task<bool> UninstallAsync(string id, IProgress<(int Percent, string Text)>? progress = null) {
-        if (!_all.TryGetValue(id, out var e) || e.Bundled) return false;   // shipped extensions are read-only
+        if (!_all.TryGetValue(id, out var e)) return false;
         progress?.Report((10, "Closing…"));
         SafeDo(e, () => e.Instance?.CloseAll());
 
@@ -1202,6 +1258,7 @@ internal static class ExtensionManager {
                 progress?.Report((40, "Removing files…"));
                 RemoveFiles(dir, keepSettings: false);
                 TryDeleteDir(res);
+                if (!AppPaths.UsePortableMode) TryDeleteDir(e.ExeResDir);   // compiled XAML next to the exe: may be read-only (Program Files), then it stays
                 progress?.Report((100, "Done"));
             }
             catch (Exception ex) { Debug.WriteLine($"Uninstall {id}: {ex.Message}"); }

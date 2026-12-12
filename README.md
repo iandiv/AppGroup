@@ -68,11 +68,10 @@ AppGroup creates a **shortcut for each group**. When you pin that shortcut, Wind
 ## See it in action
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/39d02528-0cda-43f3-abc4-7a2567140c58" width="300" alt="AppGroup main window listing the user's app groups">
-  <img src="https://github.com/user-attachments/assets/73703278-b4c8-4b93-a4cb-5c8cf49ae2a8" width="300" alt="AppGroup group editor showing a group's apps and icon options">
-  <img src="https://github.com/user-attachments/assets/4ef0825d-506e-49be-9f1b-5f66faf4ad8f" width="300" alt="AppGroup popup showing the apps in a group opened from the taskbar">
+  <img width="420" alt="AppGroup group editor listing the apps in a group" src="https://github.com/user-attachments/assets/ba8e8714-97c3-481f-87e8-6fb51b18d387" />
+  <img width="220" alt="AppGroup popup with running indicator dots" src="https://github.com/user-attachments/assets/83c77b31-957f-4dcf-a4cd-735ee4d1247f" />
 </p>
-<p align="center"><em>Left to right: the group list, the group editor, and a group's popup.</em></p>
+<p align="center"><em>The group editor and a group’s popup.</em></p>
 
 https://github.com/user-attachments/assets/6d37560f-16ea-45a9-b8b2-9d94bced0ff2
 
@@ -89,16 +88,25 @@ https://github.com/user-attachments/assets/6d37560f-16ea-45a9-b8b2-9d94bced0ff2
 <h3 align="center">Subgroups</h3>
 
 <p align="center">
-  <img width="550" alt="An AppGroup popup with a subgroup opened inside a group" src="https://github.com/user-attachments/assets/90d80744-6a6e-4a99-8fe8-a5469e401f39" />
+  <img width="300" alt="Opening nested groups from the taskbar" src="https://github.com/user-attachments/assets/c189b5b4-8b99-40f9-8f43-ca4122a9ef21" />
 </p>
 <p align="center"><em>Open a group inside a group.</em></p>
 
-<h3 align="center">System tray</h3>
+<h3 align="center">Folder popup and hover to open</h3>
 
 <p align="center">
-  <img width="250" alt="AppGroup running in the Windows system tray" src="https://github.com/user-attachments/assets/6cd38b41-ab70-4667-b8e5-70700f4eb89d" />
+  <img width="260" alt="Folder Popup opening from the taskbar" src="https://github.com/user-attachments/assets/d2c878fe-b80d-40f5-a815-37fd9f1640d3" />
+  <img width="300" alt="Opening a group by hovering its taskbar icon" src="https://github.com/user-attachments/assets/60d0530c-80dd-4f15-a8b5-6fed138ba92a" />
 </p>
-<p align="center"><em>AppGroup can live in the system tray.</em></p>
+<p align="center"><em>Folder Popup (left) and Hover to Open (right).</em></p>
+
+<h3 align="center">System tray and hotkeys</h3>
+
+<p align="center">
+  <img width="360" alt="Show on Tray setting" src="https://github.com/user-attachments/assets/2edc34e3-a053-435a-903a-dd777861a64a" />
+  <img width="360" alt="Group hotkey settings" src="https://github.com/user-attachments/assets/f05a1e8a-e790-480a-96de-559b38c6ed3f" />
+</p>
+<p align="center"><em>Show a group on the tray, or open it with a global shortcut.</em></p>
 
 <h3 align="center">Looks like part of Windows 11</h3>
 
@@ -110,10 +118,34 @@ https://github.com/user-attachments/assets/6d37560f-16ea-45a9-b8b2-9d94bced0ff2
 </p>
 <p align="center"><em>The Card layout, styled after Windows 11 Quick Settings. Default and Card layouts both work with the header at the top or bottom.</em></p>
 
+<h3 align="center">Add items</h3>
+
+<p align="center">
+  <img width="300" alt="Add items dialog, Apps tab" src="https://github.com/user-attachments/assets/549fd63a-e12f-486f-b415-c2045ab1e669" />
+  <img width="300" alt="Add items dialog, Places tab" src="https://github.com/user-attachments/assets/65c0332a-df62-4b27-9952-abb041344cda" />
+</p>
+<p align="center"><em>Search apps, groups, and places.</em></p>
+
+<h3 align="center">Customize and right-click actions</h3>
+
+<p align="center">
+  <img width="360" alt="Customize dialog with live preview" src="https://github.com/user-attachments/assets/59e2cb88-dca5-4957-a02f-5130f1e3bb19" />
+  <img width="240" alt="Popup item right-click menu" src="https://github.com/user-attachments/assets/73240a51-4d16-4c66-9850-77e33bd685f2" />
+</p>
+<p align="center"><em>Live preview while customizing, and per-item actions.</em></p>
+
+<h3 align="center">Same app, different arguments</h3>
+
+<p align="center">
+  <img width="420" alt="Chrome added twice with different arguments" src="https://github.com/user-attachments/assets/beef6e70-6689-433d-aa33-7e18bfe3534a" />
+</p>
+<p align="center"><em>Add one program more than once, each with its own arguments.</em></p>
+
 <h3 align="center">Import with preview</h3>
 
-https://github.com/user-attachments/assets/ed518124-53a7-40c4-97cb-42d7ac331d63
-
+<p align="center">
+  <img width="360" alt="Import from Backup preview" src="https://github.com/user-attachments/assets/4a306265-a2de-400a-a7b6-6685007245b2" />
+</p>
 <p align="center"><em>Preview groups before importing from an <code>.agz</code> file or TaskbarGroups.</em></p>
 
 ## Features
@@ -166,6 +198,16 @@ AppGroup v2.0.0 includes seven extensions:
 | **Running Indicator** | Shows a dot below running apps in a popup and optionally on pinned group icons |
 | **Group Hotkeys** | Opens a group with a global shortcut |
 
+<p align="center">
+  <img width="420" alt="Installed extensions page" src="https://github.com/user-attachments/assets/ca05d91c-b512-4d9a-a0fe-0aad18d9d440" />
+  <img width="420" alt="Browse extensions tab" src="https://github.com/user-attachments/assets/bafddfbe-9d88-48db-9293-678a4e9eb0ae" />
+</p>
+
+<p align="center">
+  <img width="420" alt="Taskbar separator settings" src="https://github.com/user-attachments/assets/6feb4ea2-41ff-48b7-9872-200fb78ed060" />
+  <img width="200" alt="Separator pinned on the taskbar" src="https://github.com/user-attachments/assets/f5dd4eb7-e125-4139-9d15-9990b8f2fffd" />
+</p>
+
 Each extension's changelog is on its settings page and in the [AGX releases](https://github.com/iandiv/AppGroup/releases?q=agxrelease).
 
 ### Writing your own 
@@ -196,6 +238,10 @@ AppGroup and its extensions are updated separately.
 
 - **AppGroup:** on **About**, use **Check for updates** and **Download**. AppGroup picks the matching Setup or Portable package (including the Bundled variant) and checks its SHA-256 digest when GitHub provides one. Setup launches its installer; Portable keeps its `config` and restarts after the update when its folder is writable. If self-update isn't available, AppGroup opens the GitHub release page. You can also turn on **Check for updates on startup**.
 - **Extensions:** in **Extensions > Installed**, use **Check for updates**, then **Update** on an extension. This updates extensions only, not AppGroup itself.
+
+<p align="center">
+  <img width="420" alt="About page with update check" src="https://github.com/user-attachments/assets/228268c7-faa4-4716-8855-efc9fac236a1" />
+</p>
 
 ## How to Use
 
@@ -233,61 +279,254 @@ You can migrate your existing groups:
 
 ## Security and VirusTotal reports
 
-These VirusTotal reports cover the **v1.6.0** release files only. At the time each file was scanned, no security vendor flagged it. VirusTotal results are snapshots: they are not a guarantee or certification of safety, some engines may time out or fail to analyze a file, and they do not apply to later versions.
+These VirusTotal reports cover the **v2.0.0** release files only. VirusTotal results are snapshots: they are not a guarantee or certification of safety, some engines may time out or fail to analyze a file, and they do not apply to other versions.
 
-- [Portable (.zip)](https://www.virustotal.com/gui/file/5b8272f6deed5b14b52192e090a1cd8c244f22b5e4b7849b3ada39582c555bf9)
-- [Portable (Bundled .zip)](https://www.virustotal.com/gui/file/9a98a8c7101eff049f177e75ff7459421fd7b8458fab5ea4524441c53e0e8685)
-- [Setup (.exe)](https://www.virustotal.com/gui/file/3388223e02bf595ac417dba011ccd4ab555b5bbcb058bc3f506e0a56e757a5a4)
-- [Setup (Bundled .exe)](https://www.virustotal.com/gui/file/a6cb1a9e88be7350702eeab3c77ae473827e5216aec817611bc0b11387a35845)
+- [Portable (.zip)](https://www.virustotal.com/gui/file/6a53b20f880264560dfa561092a48a9ea435455ac645bf1da3d10448f6c413e2)
+- [Portable (Bundled .zip)](https://www.virustotal.com/gui/file/ef5045625f33b3e76f100f99f4994f59f595b6d6d209872194b0a2061dc6546e)
+- [Setup (.exe)](https://www.virustotal.com/gui/file/5211e037cdf004d0da5240dacd5c2f0759fc2e21a86cad108167350571cd6ab0)
+- [Setup (Bundled .exe)](https://www.virustotal.com/gui/file/1b7e151fe2850b6a2af059c44ccbb67fbdbb23aab02daec7c45a101f4c94ecf1)
 
 The source code is public. Download only from this repository's [Releases page](https://github.com/iandiv/AppGroup/releases).
 
+## From people who use it
+
+> “You made my Windows 11 work again like it should.”
+>
+> **Pmeter** · [Ko-fi](https://ko-fi.com/iandiv)
+
+<!-- -->
+
+> “Definitely worth checking out and supporting.”
+>
+> **u/_UA_** · [Reddit](https://www.reddit.com/r/Windows11/comments/1k8zs2q/appgroup_a_good_solution_to_those_who_want_to/)
+
+<!-- -->
+
+> “I gave it a quick test and it works great.”
+>
+> **UndeadKitten** · [GitHub](https://github.com/iandiv/AppGroup/issues/50)
+
+<!-- -->
+
+> “it makes Windows 11 much more usable and my desktop clean.”
+>
+> **Giuseppe C.** · [Ko-fi](https://ko-fi.com/iandiv)
+
+<!-- -->
+
+> “This app is really excellent, thanks man.”
+>
+> **mdx079** · [Reddit](https://www.reddit.com/r/foss/comments/1coeh87/comment/n3ayn8n/)
+
+<!-- -->
+
+> “simple but useful open-source utility”
+>
+> **Techno360** · [Blog](https://techno360.in/app-group-windows-11-taskbar-organizer/amp/)
+
+<details>
+<summary><b>Show 13 more</b></summary>
+<br>
+
+> “Literally something I’m looking for right now!”
+>
+> **EpisodeAnon27** · [YouTube](https://www.youtube.com/watch?v=XmcVVNms8Kw&lc=UgzK6cBe0tWdqOXjwUB4AaABAg)
+
+<!-- -->
+
+> “the icon groups are finally back”
+>
+> **redba** · [Ko-fi](https://ko-fi.com/iandiv)
+
+<!-- -->
+
+> “4th one I’ve tried, works great.”
+>
+> **BuschyX** · [GitHub](https://github.com/tjackenpacken/taskbar-groups/issues/317)
+
+<!-- -->
+
+> “version 1.5 works fine now, and it’s far better than earlier versions!”
+>
+> **RoundHog** · [GitHub](https://github.com/iandiv/AppGroup/issues/81)
+
+<!-- -->
+
+> “This tool solves a very unique issue”
+>
+> **demolishuntube** · [YouTube](https://www.youtube.com/watch?v=XmcVVNms8Kw&lc=UgxXEYqNcKfFWzkycKd4AaABAg)
+
+<!-- -->
+
+> “I wanted to wholeheartedly thank you for this awesome program!”
+>
+> **adrianolszewski** · [GitHub](https://github.com/iandiv/AppGroup/issues/92)
+
+<!-- -->
+
+> “that’s a great video for a great app!”
+>
+> **Marcells44** · [YouTube](https://www.youtube.com/watch?v=RkH6kI8OAPA)
+
+<!-- -->
+
+> “a fantastic project”
+>
+> **DiMOSTov** · [GitHub](https://github.com/iandiv/AppGroup/issues/67)
+
+<!-- -->
+
+> “Great, I tested it and it really does get better.”
+>
+> **xaviersoares** · [GitHub](https://github.com/iandiv/AppGroup/issues/43)
+
+<!-- -->
+
+> “Thank you for this project, it’s exactly what I need.”
+>
+> **Mahantor** · [GitHub](https://github.com/iandiv/AppGroup/issues/29)
+
+<!-- -->
+
+> “has provided me with a lot of convenience.”
+>
+> **FIPABCS** · [GitHub](https://github.com/iandiv/AppGroup/issues/40)
+
+<!-- -->
+
+> “looking for this for a long time thx!”
+>
+> **igyysdaddy191** · [YouTube](https://www.youtube.com/watch?v=XmcVVNms8Kw&lc=Ugxg1iXZ9oL_QyCkgdx4AaABAg)
+
+<!-- -->
+
+> “Thanks for creating this tool!”
+>
+> **mian196** · [GitHub](https://github.com/iandiv/AppGroup/issues/32)
+
+</details>
+
 ## FAQ
 
-### How do I group apps on the Windows taskbar?
+<details>
+<summary><b>How do I group apps on the Windows taskbar?</b></summary>
+<br>
+
 Create a group in AppGroup, add your apps, then drag the group icon onto the taskbar. Clicking the pinned shortcut opens a popup where you can launch any app in the group.
 
-### Does AppGroup look like it belongs in Windows 11?
+</details>
+
+<details>
+<summary><b>Does AppGroup look like it belongs in Windows 11?</b></summary>
+<br>
+
 Yes. That's a core design goal. The popup is built with WinUI 3 and styled to match native Windows 11 surfaces such as the Start menu and Quick Settings.
 
-### Does AppGroup modify the Windows taskbar?
+</details>
+
+<details>
+<summary><b>Does AppGroup modify the Windows taskbar?</b></summary>
+<br>
+
 No. AppGroup creates a group shortcut that you pin. Windows still manages the taskbar; AppGroup provides the popup and group contents.
 
-### Is AppGroup free?
+</details>
+
+<details>
+<summary><b>Is AppGroup free?</b></summary>
+<br>
+
 Yes. It is free and open source under the [MIT License](LICENSE).
 
-### Which Windows versions are supported?
+</details>
+
+<details>
+<summary><b>Which Windows versions are supported?</b></summary>
+<br>
+
 Windows 10 version 1809 (build 17763) or later, including Windows 11. Check the [release notes](https://github.com/iandiv/AppGroup/releases) for requirements specific to a release.
 
-### Can I add UWP / Microsoft Store apps like Calculator or Settings?
+</details>
+
+<details>
+<summary><b>Can I add UWP / Microsoft Store apps like Calculator or Settings?</b></summary>
+<br>
+
 Yes. Drag them from the Start Menu or `shell:AppsFolder` into a group, or find them in the **Add items** dialog.
 
-### Can I launch all apps in a group at once?
+</details>
+
+<details>
+<summary><b>Can I launch all apps in a group at once?</b></summary>
+<br>
+
 Yes, with **Launch All** from the jumplist or a popup item's right-click menu (toggle in Settings). Show on Tray icons offer it too.
 
-### Can I put one group inside another?
+</details>
+
+<details>
+<summary><b>Can I put one group inside another?</b></summary>
+<br>
+
 Yes. Add an existing group as an item in another group. With the **Nested Groups** extension enabled, it opens as its own popup.
 
-### What are AGX extensions?
+</details>
+
+<details>
+<summary><b>What are AGX extensions?</b></summary>
+<br>
+
 Optional features that run on top of AppGroup, such as Show on Tray or Group Hotkeys. You can disable, uninstall, or update each one separately, and anyone can write one. See [AGX extensions](#agx-extensions).
 
-### How do I update AppGroup and its extensions?
+</details>
+
+<details>
+<summary><b>How do I update AppGroup and its extensions?</b></summary>
+<br>
+
 Separately. AppGroup updates from **About**, and extensions update from **Extensions > Installed**. See [Updating](#updating).
 
-### What happens if an extension crashes?
+</details>
+
+<details>
+<summary><b>What happens if an extension crashes?</b></summary>
+<br>
+
 AppGroup catches failing extensions and can disable one that keeps failing. After an unexpected exit, it tries to find the cause; if it can't, it starts in Safe mode without loading extensions.
 
-### Can I migrate from TaskbarGroups?
+</details>
+
+<details>
+<summary><b>Can I migrate from TaskbarGroups?</b></summary>
+<br>
+
 Yes. See [Coming from TaskbarGroups or TaskbarGroupsFluent?](#coming-from-taskbargroups-or-taskbargroupsfluent).
 
-### How do I back up or share my groups?
+</details>
+
+<details>
+<summary><b>How do I back up or share my groups?</b></summary>
+<br>
+
 Export them as an `.agz` (AppGroupZip) file and import it on another PC.
 
-### Is there a portable version?
+</details>
+
+<details>
+<summary><b>Is there a portable version?</b></summary>
+<br>
+
 Yes: Portable and Portable (Bundled) `.zip` builds. Since v1.6.0 they keep groups in their own folder.
 
-### Is AppGroup safe?
-The source code is public, and the v1.6.0 release files had no vendor detections on VirusTotal when scanned. That is a snapshot for those specific files, not proof of safety. See [Security and VirusTotal reports](#security-and-virustotal-reports), and download only from this repository.
+</details>
+
+<details>
+<summary><b>Is AppGroup safe?</b></summary>
+<br>
+
+The source code is public, and VirusTotal reports are linked for the v2.0.0 release files. A report is a snapshot, not proof of safety. See [Security and VirusTotal reports](#security-and-virustotal-reports), and download only from this repository.
+
+</details>
 
 ## Help and support
 

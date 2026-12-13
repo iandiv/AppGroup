@@ -27,7 +27,7 @@
 
 
 
-**[⬇ Download (Setup, Bundled)](https://github.com/iandiv/AppGroup/releases/latest)** · [Quick start](#quick-start) · [Demo](#see-it-in-action) · [Extensions](#agx-extensions) · [FAQ](#faq) · [Get help](#help-and-support)
+**[⬇ Download (Setup, Bundled)](https://github.com/iandiv/AppGroup/releases/latest)** · [Quick start](#quick-start) · [Demo](#see-it-in-action) · [Videos](#video-walkthroughs) · [Extensions](#agx-extensions) · [FAQ](#faq) · [Get help](#help-and-support)
 
 <p align="center">
   
@@ -147,6 +147,24 @@ https://github.com/user-attachments/assets/6d37560f-16ea-45a9-b8b2-9d94bced0ff2
   <img width="360" alt="Import from Backup preview" src="https://github.com/user-attachments/assets/4a306265-a2de-400a-a7b6-6685007245b2" />
 </p>
 <p align="center"><em>Preview groups before importing from an <code>.agz</code> file or TaskbarGroups.</em></p>
+
+## Video walkthroughs
+
+Creators have made walkthroughs of AppGroup, from two-minute quick looks to full setup guides, in several languages. These videos are made by other people, so details can differ from the latest AppGroup version.
+
+| Video | Creator | Language | Length |
+|---|---|---|---|
+| <a href="https://www.youtube.com/watch?v=XmcVVNms8Kw"><img src="https://img.youtube.com/vi/XmcVVNms8Kw/mqdefault.jpg" width="240" alt="Thumbnail: Create App Folders in Windows Taskbar - AppGroup" /></a><br>**[Create App Folders in Windows Taskbar - AppGroup](https://www.youtube.com/watch?v=XmcVVNms8Kw)** | kilObit | English | 6:29 |
+| <a href="https://www.youtube.com/watch?v=RkH6kI8OAPA"><img src="https://img.youtube.com/vi/RkH6kI8OAPA/mqdefault.jpg" width="240" alt="Thumbnail: How to Create Folders on Windows 11 Taskbar (Clean Up Clutter!)" /></a><br>**[How to Create Folders on Windows 11 Taskbar (Clean Up Clutter!)](https://www.youtube.com/watch?v=RkH6kI8OAPA)** | SamCux | English | 6:52 |
+| <a href="https://www.youtube.com/watch?v=mWM_p3vLzS8"><img src="https://img.youtube.com/vi/mWM_p3vLzS8/mqdefault.jpg" width="240" alt="Thumbnail: How to group taskbar icons, apps in Windows 11" /></a><br>**[How to group taskbar icons, apps in Windows 11](https://www.youtube.com/watch?v=mWM_p3vLzS8)** | TechNtech | English | 2:25 |
+| <a href="https://www.youtube.com/watch?v=CJDNy2ocw3g"><img src="https://img.youtube.com/vi/CJDNy2ocw3g/mqdefault.jpg" width="240" alt="Thumbnail: Windows 11 Taskbar Trick: Create Your Favorite Group Folders in Seconds!" /></a><br>**[Windows 11 Taskbar Trick: Create Your Favorite Group Folders in Seconds!](https://www.youtube.com/watch?v=CJDNy2ocw3g)** | NEXUS UI | English | 2:12 |
+| <a href="https://www.youtube.com/watch?v=vxLWo5yNPdQ"><img src="https://img.youtube.com/vi/vxLWo5yNPdQ/mqdefault.jpg" width="240" alt="Thumbnail: How to Add Applications or Programs into Groups on the Windows Taskbar" /></a><br>**[How to Add Applications or Programs into Groups on the Windows Taskbar](https://www.youtube.com/watch?v=vxLWo5yNPdQ)** | OnlineComputerTips | English | 3:44 |
+| <a href="https://www.youtube.com/watch?v=Xwa6XMI6mCY"><img src="https://img.youtube.com/vi/Xwa6XMI6mCY/mqdefault.jpg" width="240" alt="Thumbnail: How to Create App Folders in Windows Taskbar: Organize Your Apps with AppGroup" /></a><br>**[How to Create App Folders in Windows Taskbar: Organize Your Apps with AppGroup](https://www.youtube.com/watch?v=Xwa6XMI6mCY)** | Arian Rahman | English | 9:12 |
+| <a href="https://www.youtube.com/watch?v=BHXiJhRkOIM"><img src="https://img.youtube.com/vi/BHXiJhRkOIM/mqdefault.jpg" width="240" alt="Thumbnail: J’ai trouvé une appli géniale pour la barre des tâches Windows ! (App Group)" /></a><br>**[J’ai trouvé une appli géniale pour la barre des tâches Windows ! (App Group)](https://www.youtube.com/watch?v=BHXiJhRkOIM)** | Mathys M | Français | 8:07 |
+| <a href="https://www.youtube.com/watch?v=-SAsYzzz5_k"><img src="https://img.youtube.com/vi/-SAsYzzz5_k/mqdefault.jpg" width="240" alt="Thumbnail: Crea Carpetas de Apps en la Barra de Tareas de Windows con AppGroup ¡Sin Complicaciones!" /></a><br>**[Crea Carpetas de Apps en la Barra de Tareas de Windows con AppGroup ¡Sin Complicaciones!](https://www.youtube.com/watch?v=-SAsYzzz5_k)** | RAATECH | Español | 6:26 |
+| <a href="https://www.youtube.com/watch?v=0RFw3rawkWc"><img src="https://img.youtube.com/vi/0RFw3rawkWc/mqdefault.jpg" width="240" alt="Thumbnail: Cara Buat Folder Aplikasi di Taskbar Dengan App Group" /></a><br>**[Cara Buat Folder Aplikasi di Taskbar Dengan App Group](https://www.youtube.com/watch?v=0RFw3rawkWc)** | Harry Shares | Bahasa Indonesia | 6:43 |
+
+Made a video about AppGroup? [Open an issue or discussion](https://github.com/iandiv/AppGroup/discussions) with the link and it can be added here.
 
 ## Features
 

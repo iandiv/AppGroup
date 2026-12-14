@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "dompurify": "^3.5.1",
     "lucide-react": "^0.544.0",
     "marked": "^18.4.1",

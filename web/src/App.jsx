@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Analytics } from '@vercel/analytics/react'
 import { fetchReleases, fetchStarCount } from './lib/releases'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
@@ -126,6 +127,7 @@ export default function App() {
         onToggleAgx={(key) => setOpenAgx((current) => (current === key ? null : key))}
       />
       <Footer />
+      <Analytics />
     </div>
   )
 }

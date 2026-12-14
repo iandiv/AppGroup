@@ -1,0 +1,214 @@
+/* Segoe UI Variable is used where installed (Windows); Inter is the closest web stand-in elsewhere. */
+@import "https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap";
+@import "tailwindcss";
+
+/* Colors follow Windows 11's own neutrals and accent. Light is the default; dark follows the
+   system unless the visitor picks a theme (data-theme on <html>). */
+:root {
+  color-scheme: light;
+  --nav-h: 48px;
+  --nav-gap: 12px;
+  --glow: 1;
+  --bg: #f3f3f3;
+  --layer: #ffffff;
+  --layer-2: #eeeeee;
+  --line: #e0e0e0;
+  --line-strong: #c8c8c8;
+  --fg: #1a1a1a;
+  --fg-2: #4a4a4a;
+  --fg-3: #6a6a6a;
+  --accent: #0058c0;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(0, 88, 192, 0.07);
+  --acrylic: rgba(255, 255, 255, 0.6);
+  --ok: #0f7b0f;
+  --warn: #8a5300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --glow: 0.35;
+    --bg: #0b0b0b;
+    --layer: #161616;
+    --layer-2: #202020;
+    --line: #272727;
+    --line-strong: #3d3d3d;
+    --fg: #f5f5f5;
+    --fg-2: #c6c6c6;
+    --fg-3: #8c8c8c;
+    --accent: #539ff5;
+    --on-accent: #08203f;
+    --accent-soft: rgba(83, 159, 245, 0.08);
+    --acrylic: rgba(18, 18, 18, 0.62);
+    --ok: #6ccb5f;
+    --warn: #f0b44c;
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --glow: 0.35;
+  --bg: #0b0b0b;
+  --layer: #161616;
+  --layer-2: #202020;
+  --line: #272727;
+  --line-strong: #3d3d3d;
+  --fg: #f5f5f5;
+  --fg-2: #c6c6c6;
+  --fg-3: #8c8c8c;
+  --accent: #539ff5;
+  --on-accent: #08203f;
+  --accent-soft: rgba(83, 159, 245, 0.08);
+  --acrylic: rgba(18, 18, 18, 0.62);
+  --ok: #6ccb5f;
+  --warn: #f0b44c;
+}
+
+@theme inline {
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --color-bg: var(--bg);
+  --color-layer: var(--layer);
+  --color-layer-2: var(--layer-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+}
+
+html { scroll-behavior: smooth; background: var(--bg); scroll-padding-top: calc(var(--nav-h) + var(--nav-gap)); }
+
+/* Wallpaper tint behind the acrylic surfaces. Fixed, so it stays put while you scroll. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--glow);
+  background:
+    radial-gradient(70vw 60vh at 5% 0%, color-mix(in srgb, var(--accent) 40%, transparent), transparent 70%),
+    radial-gradient(55vw 55vh at 100% 25%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 70%),
+    radial-gradient(65vw 60vh at 25% 105%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%);
+}
+
+@media (max-width: 767px) {
+  :root { --nav-h: 56px; }
+  html { scroll-padding-top: 0; }
+}
+
+/* Acrylic: translucent tint + background blur + a little noise. Compose with border/radius utilities. */
+.acrylic {
+  background-color: var(--layer);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.05'/%3E%3C/svg%3E");
+}
+@supports (backdrop-filter: blur(1px)) {
+  .acrylic {
+    background-color: var(--acrylic);
+    -webkit-backdrop-filter: blur(30px) saturate(160%);
+    backdrop-filter: blur(30px) saturate(160%);
+    /* soft elevation only; no inset highlight, so the top border stays the same width as the others */
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  }
+}
+@media (min-width: 768px) {
+  @supports (backdrop-filter: blur(1px)) {
+    .nav-float { box-shadow: 0 8px 16px rgba(0, 0, 0, 0.16), 0 0 2px rgba(0, 0, 0, 0.2); }
+  }
+}
+::selection { background: var(--accent); color: var(--on-accent); }
+/* Fluent focus visual: a 2px high-contrast ring, not the accent colour. */
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; border-radius: 8px; }
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* Fluent controls (32px, 8px radius). The bottom inset line is the control's elevation stroke. */
+.btn-std {
+  background: color-mix(in srgb, var(--layer) 70%, transparent);
+  color: var(--fg);
+  border: 1px solid color-mix(in srgb, var(--fg) 7%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.btn-std:hover { background: color-mix(in srgb, var(--fg) 5%, var(--layer)); }
+.btn-std:active { background: color-mix(in srgb, var(--fg) 3%, var(--layer)); color: var(--fg-2); box-shadow: none; }
+.btn-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid color-mix(in srgb, #fff 8%, transparent);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+}
+.btn-accent:hover { background: color-mix(in srgb, var(--accent) 90%, var(--bg)); }
+.btn-accent:active { background: color-mix(in srgb, var(--accent) 80%, var(--bg)); color: color-mix(in srgb, var(--on-accent) 75%, transparent); box-shadow: none; }
+
+/* FAQ answer body */
+.faq-body { color: var(--fg-2); font-size: 14px; line-height: 1.7; max-width: 68ch; }
+.faq-body p { margin: 0 0 8px; }
+.faq-body p:last-child { margin-bottom: 0; }
+.faq-body strong { color: var(--fg); font-weight: 600; }
+.faq-body code { font-family: var(--font-mono); font-size: 12.5px; background: var(--layer-2); border-radius: 8px; padding: 1px 5px; color: var(--fg); word-break: break-all; }
+.faq-body ul, .faq-body ol { padding-left: 0; margin: 8px 0 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.faq-body ul li, .faq-body ol li { display: flex; gap: 8px; align-items: flex-start; }
+.faq-body ul li::before { content: '–'; color: var(--fg-3); flex-shrink: 0; }
+.faq-body ol { counter-reset: faq-counter; }
+.faq-body ol li { counter-increment: faq-counter; }
+.faq-body ol li::before { content: counter(faq-counter) '.'; color: var(--fg-3); font-variant-numeric: tabular-nums; flex-shrink: 0; min-width: 16px; }
+.faq-body ul li > span, .faq-body ol li > span { flex: 1; min-width: 0; }
+
+/* Changelog (rendered release notes) */
+.prose-changelog { color: var(--fg-2); font-size: 14px; line-height: 1.7; }
+/* Callouts follow the Windows 11 InfoBar: rounded, 1px stroke all round, severity glyph, no thick side bar. */
+.prose-changelog .callout { border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 8px; padding: 10px 14px; margin: 0 0 12px; background: var(--accent-soft); }
+.prose-changelog .callout-warning { border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.prose-changelog .callout-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--fg); }
+.prose-changelog .callout-title::before { content: 'i'; flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 1; }
+.prose-changelog .callout-warning .callout-title::before { content: '!'; background: var(--warn); color: var(--bg); }
+.prose-changelog .callout-body { padding-left: 24px; }
+.prose-changelog .callout-body p { margin: 0 0 6px; color: var(--fg-2); }
+.prose-changelog .callout-body > :last-child { margin-bottom: 0; }
+.prose-changelog p { margin: 0 0 8px; }
+.prose-changelog strong { color: var(--fg); font-weight: 600; }
+.prose-changelog a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.prose-changelog ul, .prose-changelog ol { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
+.prose-changelog ul ul, .prose-changelog ol ul { margin: 6px 0 0 4px; }
+.prose-changelog li { position: relative; padding-left: 16px; }
+.prose-changelog li::before { content: '–'; position: absolute; left: 0; color: var(--fg-3); }
+.prose-changelog li > p { margin: 0; }
+.prose-changelog li > p + ul { margin-top: 6px; }
+.prose-changelog code { font-family: var(--font-mono); font-size: 12.5px; background: var(--layer-2); border: 1px solid var(--line); border-radius: 8px; padding: 0 5px; color: var(--fg); }
+.prose-changelog pre { background: var(--layer-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 0 0 12px; overflow-x: auto; line-height: 1.55; }
+.prose-changelog pre code { background: none; border: 0; padding: 0; }
+.prose-changelog blockquote { position: relative; margin: 0 0 12px; padding: 4px 0 4px 16px; }
+/* Short rounded indicator, like the Windows 11 selection pill, instead of a full-height rule. */
+.prose-changelog blockquote::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 4px; width: 3px; border-radius: 4px; background: var(--line-strong); }
+.prose-changelog blockquote p { margin: 0; color: var(--fg-3); font-size: 13px; }
+.prose-changelog h1, .prose-changelog h2 { color: var(--fg); font-size: 19px; font-weight: 700; margin: 18px 0 8px; }
+.prose-changelog h3 { color: var(--fg); font-size: 16px; font-weight: 650; margin: 14px 0 8px; }
+.prose-changelog h4, .prose-changelog h5, .prose-changelog h6 { color: var(--fg-2); font-size: 14px; font-weight: 650; margin: 10px 0 4px; }
+.prose-changelog hr { border: none; border-top: 1px solid var(--line); margin: 10px 0; }
+
+/* Draws the eye to the first demo group until someone clicks one. */
+@keyframes hint-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 10px transparent; }
+}
+.hint-pulse { animation: hint-ring 1.8s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .hint-pulse { animation: none; } }
+
+/* Testimonial marquee: two rows drift in opposite directions and pause on hover. */
+@keyframes marquee-left { to { transform: translateX(calc(-50% - 8px)); } }
+.marquee-track { animation: marquee-left 60s linear infinite; }
+.marquee-reverse { animation-direction: reverse; }
+.marquee:hover .marquee-track, .marquee:focus-within .marquee-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .marquee { overflow-x: auto; }
+  .marquee-track { animation: none; }
+  .marquee-copy { display: none; }
+}

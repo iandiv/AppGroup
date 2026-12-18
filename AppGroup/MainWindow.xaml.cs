@@ -57,6 +57,7 @@ namespace AppGroup {
         private readonly IconHelper _iconHelper;
 
         private SupportDialogHelper _supportDialogHelper;
+        private DispatcherTimer _feedTimer;   // polls the update feed (UpdateFeed.cs)
         private IntPtr _hwnd;
         private NativeMethods.SubclassProc _subclassProc;
         private const int SUBCLASS_ID = 2;
@@ -109,6 +110,9 @@ namespace AppGroup {
             this.AppWindow.Closing += AppWindow_Closing;
             SetWindowIcon();
             _ = CheckForUpdatesOnStartupAsync();
+            _feedTimer = new DispatcherTimer { Interval = UpdateFeed.Interval };
+            _feedTimer.Tick += (_, _) => _ = UpdateFeed.PollAsync();
+            _feedTimer.Start();
         }
         // Safe mode and "an extension was blamed" never happen together (SafeMode = dirty && !culprit).
         private void ShowStartupNotice() {
@@ -200,7 +204,7 @@ namespace AppGroup {
             else if (tag == "extensions" && ContentFrame.Content is ExtensionSettingsPage)
                 ShowExtensionsList();
         }
-      
+
 
         // Back from an extension's settings page to the Extensions list.
         private void ShowExtensionsList() {

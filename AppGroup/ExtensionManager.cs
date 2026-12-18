@@ -67,12 +67,13 @@ internal sealed class ExtensionEntry {
     public string ExeResDir => Path.Combine(AppContext.BaseDirectory, DllBase);
     public string[] Decorates = Array.Empty<string>();
     public string[] Intercepts = Array.Empty<string>();
+    public string[] Observes = Array.Empty<string>();
     public string[] Capabilities = Array.Empty<string>();
 }
 
 internal static class ExtensionManager {
     /// <summary>Highest manifest "contract" number this host understands.</summary>
-    public const int ContractVersion = 1;
+    public const int ContractVersion = 2;
     /// <summary>Name of the extension that was running when the last session died (it is now disabled). Null when nobody was blamed.</summary>
     public static string? BlamedName { get; private set; }
     /// <summary>Writable: settings.json, markers, logs and extensions installed from an .agx.</summary>
@@ -144,6 +145,7 @@ internal static class ExtensionManager {
         if (Has("handles", "group")) list.Add("Opens nested groups as a popup");
         if (Has("decorates", "popup.item")) list.Add("Sees the path and arguments of every popup item");
         if (Has("intercepts", "popup.item.click")) list.Add("Can stop a click on a popup item from launching it");
+        if (Has("observes", "popup.item.click")) list.Add("Is told when a popup item is clicked");
         if ((n["elements"]?.AsArray().Count ?? 0) > 0 || (n["tabs"]?.AsArray().Count ?? 0) > 0)
             list.Add("Adds its own interface inside AppGroup's windows");
         if (string.Equals(n["activation"]?.GetValue<string>(), "startup", StringComparison.OrdinalIgnoreCase)
@@ -421,6 +423,9 @@ internal static class ExtensionManager {
                     e.Intercepts = n["intercepts"]?.AsArray().Select(x => x!.GetValue<string>().ToLowerInvariant())
                     .Where(t => { bool ok = _interceptTargets.Contains(t); if (!ok) Debug.WriteLine($"Intercepts {e.Id}: unknown target '{t}'"); return ok; })
                     .ToArray() ?? Array.Empty<string>();
+                    e.Observes = n["observes"]?.AsArray().Select(x => x!.GetValue<string>().ToLowerInvariant())
+                    .Where(t => { bool ok = _interceptTargets.Contains(t); if (!ok) Debug.WriteLine($"Observes {e.Id}: unknown target '{t}'"); return ok; })
+                    .ToArray() ?? Array.Empty<string>();
 
                     e.Capabilities = CapabilitiesOf(n);
                     foreach (var g in n["groupFields"]?.AsArray() ?? new JsonArray()) {
@@ -646,28 +651,51 @@ internal static class ExtensionManager {
 
     private static IEnumerable<ExtensionEntry> Decorators(string target) =>
         SafeMode ? Enumerable.Empty<ExtensionEntry>()
-                 : _all.Values.Where(e => e.Enabled && e.Decorates.Contains(target, StringComparer.OrdinalIgnoreCase));
+                 : _all.Values.Where(e => e.Enabled && e.Decorates.Contains(target, StringComparer.OrdinalIgnoreCase))
+                              .OrderBy(e => e.Id, StringComparer.OrdinalIgnoreCase);   // fixed order: the winner of a shared badge slot is the same on every machine
 
     public static bool HasDecorators(string target) => Decorators(target).Any();
 
-    /// <summary>Asks every enabled decorator of the target. The first non-null badge per item wins.</summary>
-    public static ItemBadge?[] GetItemBadges(string target, IReadOnlyList<ItemInfo> items) {
-        var merged = new ItemBadge?[items.Count];
+    /// <summary>
+    /// Asks every enabled decorator of the target. There are two slots per item: the bar under the icon (the default shape)
+    /// and the round dot on the icon's corner (a badge with <c>Shape = "dot"</c>). In each slot the first non-null badge wins, in extension id order,
+    /// so a running indicator and a notification badge no longer hide each other.
+    /// </summary>
+    public static (ItemBadge?[] Bar, ItemBadge?[] Dot) GetItemBadges(string target, IReadOnlyList<ItemInfo> items) {
+        var bar = new ItemBadge?[items.Count];
+        var dot = new ItemBadge?[items.Count];
         foreach (var e in Decorators(target).ToList()) {
             if (InstanceOf(e) is not IItemDecorator d) continue;
             var res = Safe(e, () => d.GetBadges(items), (ItemBadge?[]?)null);
             if (res == null) continue;
-            for (int i = 0; i < merged.Length && i < res.Length; i++) merged[i] ??= res[i];
+            for (int i = 0; i < items.Count && i < res.Length; i++) {
+                var b = res[i];
+                if (b == null) continue;
+                if (string.Equals(b.Shape, "dot", StringComparison.OrdinalIgnoreCase)) dot[i] ??= b;
+                else bar[i] ??= b;
+            }
         }
-        return merged;
+        return (bar, dot);
     }
 
     private static readonly HashSet<string> _interceptTargets = new(StringComparer.OrdinalIgnoreCase) { "popup.item.click" };
 
-    /// <summary>True if an enabled extension handled the click, so the host must not launch. Call on the UI thread.</summary>
+    /// <summary>
+    /// Tells every enabled observer about the click (none can stop it), then asks the interceptors: the first one that returns true wins and the host must not launch.
+    /// Both are called in extension id order. Returns true if an interceptor handled the click. Call on the UI thread.
+    /// </summary>
     public static bool TryHandleItemClick(string target, ItemInfo item) {
         if (SafeMode) return false;
-        var list = _all.Values.Where(x => x.Enabled && x.Intercepts.Contains(target, StringComparer.OrdinalIgnoreCase)).ToList();
+
+        foreach (var e in _all.Values.Where(x => x.Enabled && x.Observes.Contains(target, StringComparer.OrdinalIgnoreCase))
+                                     .OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase).ToList()) {
+            var inst = InstanceOf(e);
+            if (inst is not IItemClickObserver o) continue;
+            SafeDo(e, () => { inst.Configure(BuildSettings(e, App.CurrentTheme)); o.ItemClicked(item); });
+        }
+
+        var list = _all.Values.Where(x => x.Enabled && x.Intercepts.Contains(target, StringComparer.OrdinalIgnoreCase))
+                              .OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase).ToList();
         Debug.WriteLine($"TryHandleItemClick: {list.Count} interceptor(s)");
         foreach (var e in list) {
             var x = InstanceOf(e);
@@ -1155,6 +1183,10 @@ internal static class ExtensionManager {
                 // The folder alone does not mean "installed": it also holds settings.json when the extension was removed or never installed.
                 var installedMf = Directory.Exists(target) ? Directory.GetFiles(target, "*.Extension.json").FirstOrDefault() : null;
                 bool fresh = installedMf == null;
+#if DEBUG
+                // Debug builds only: always reinstall the embedded copy, so a rebuild at the same version is picked up (settings.json is kept).
+                // Release builds keep the rule below: only a newer shipped version replaces the installed one, and an uninstalled extension stays removed.
+#else
                 if (!fresh) {
                     Directory.CreateDirectory(SeededDir);   // already installed (maybe updated from GitHub): uninstalling it must not bring the shipped copy back
                     File.WriteAllBytes(marker, Array.Empty<byte>());
@@ -1162,6 +1194,7 @@ internal static class ExtensionManager {
                     if (!(Version.TryParse(pkg.Version, out var vs) && (!Version.TryParse(cur, out var vc) || vs > vc))) continue;   // not newer
                 }
                 else if (File.Exists(marker)) { Debug.WriteLine($"Seed {id}: skipped, it was uninstalled earlier (.seeded marker)"); continue; }   // the user uninstalled it
+#endif
 
                 var r = InstallCore(tmp, null);
                 if (!r.Success) { Debug.WriteLine($"Seed {id}: {r.Message}"); continue; }

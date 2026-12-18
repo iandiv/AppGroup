@@ -87,6 +87,17 @@ namespace AppGroup {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BadgeBrush)));
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BadgeVisibility)));
         }
+
+        // Second slot: round badge on the icon's top-right corner (ItemBadge.Shape = "dot"), e.g. notifications.
+        private Brush? _dotBrush;
+        public Brush? DotBrush => _dotBrush;
+        public Visibility DotVisibility => _dotBrush == null ? Visibility.Collapsed : Visibility.Visible;
+        internal void SetDotBadge(Brush? b) {
+            if (ReferenceEquals(_dotBrush, b)) return;
+            _dotBrush = b;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DotBrush)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DotVisibility)));
+        }
         // True while an extension popup (nested group / folder) opened from this item is showing: the item keeps its highlight.
         private bool _subOpen;
         public bool SubOpen {
@@ -162,8 +173,14 @@ namespace AppGroup {
         private DataTemplate _itemTemplate;
         private DataTemplate _itemTemplateWithLabel;
         private DataTemplate _itemTemplateHorizontalLabel;
+        // Bar under the icon (default ItemBadge shape), e.g. a running indicator.
         private const string BadgeDot = @"<Border Width=""6"" Height=""3"" CornerRadius=""1.5"" VerticalAlignment=""Bottom"" HorizontalAlignment=""Center""
     Margin=""0,0,0,1"" IsHitTestVisible=""False"" Visibility=""{Binding BadgeVisibility}"" Background=""{Binding BadgeBrush}""/>";
+        // Round badge on the icon's top-right corner (ItemBadge.Shape = "dot"), as in 1.6.0.
+        private static string NotifDotXaml(string margin) =>
+            $@"<Ellipse Width=""9"" Height=""9"" Fill=""{{Binding DotBrush}}"" Stroke=""#B0000000"" StrokeThickness=""1""
+                     HorizontalAlignment=""Right"" VerticalAlignment=""Top"" Margin=""{margin}""
+                     IsHitTestVisible=""False"" Visibility=""{{Binding DotVisibility}}"" />";
         private const string HotBg = @"<Border Visibility=""{Binding HotVisibility}"" CornerRadius=""5"" Margin=""-4"" Background=""{ThemeResource SubtleFillColorSecondaryBrush}"" IsHitTestVisible=""False""/>";
         private ItemsPanelTemplate _panelTemplate;
         private ItemsPanelTemplate _panelTemplateWithLabel;
@@ -258,7 +275,7 @@ namespace AppGroup {
                 SubclassWindow();
             }
 
-           //try { this.AppWindow.IsShownInSwitchers = false; } catch (NotImplementedException) { }
+            //try { this.AppWindow.IsShownInSwitchers = false; } catch (NotImplementedException) { }
             this.Activated += Window_Activated;
             MainGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnAnyPointerPressed), true);
             HookExtensionActions();
@@ -584,7 +601,7 @@ namespace AppGroup {
                     if (_windowCts.IsCancellationRequested) { _badgeTimer?.Stop(); return; }
                     if (!this.AppWindow.IsVisible) return;                      // hidden: skip, do not poll
                     if (!ExtensionManager.HasDecorators(BadgeTarget)) {         // disabled meanwhile: clear and stop
-                        foreach (var i in PopupItems) i.SetBadge(null);
+                        foreach (var i in PopupItems) { i.SetBadge(null); i.SetDotBadge(null); }
                         _badgeTimer?.Stop(); return;
                     }
                     RefreshBadges();
@@ -601,8 +618,11 @@ namespace AppGroup {
                     i.IsSubgroup, i.SubgroupName, _groupFilter)).ToList();
                 var badges = ExtensionManager.GetItemBadges(BadgeTarget, infos);
                 bool dark = (Content as FrameworkElement)?.ActualTheme != ElementTheme.Light;
-                for (int i = 0; i < items.Count; i++)
-                    items[i].SetBadge(badges[i] is { } b ? BrushFor(b.Color, dark) : null);
+                for (int i = 0; i < items.Count; i++) {
+                    items[i].SetBadge(badges.Bar[i] is { } b ? BrushFor(b.Color, dark) : null);
+                    items[i].SetDotBadge(badges.Dot[i] is { } d ? BrushFor(d.Color, dark) : null);
+                }
+
             }
             catch (Exception ex) { Debug.WriteLine($"Badges: {ex.Message}"); }
         }
@@ -916,7 +936,8 @@ namespace AppGroup {
 {HotBg}
         <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
              Stretch=""Uniform"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Margin=""{iconPad}"" />
-  {BadgeDot} 
+  {BadgeDot}
+    {NotifDotXaml("0,5,5,0")} 
 </Grid>
 </DataTemplate>");
             int EFFECTIVE_BUTTON_WIDTH = BUTTON_SIZE + (BUTTON_MARGIN * 2);
@@ -972,6 +993,7 @@ namespace AppGroup {
                    HorizontalAlignment=""Center"" MaxWidth=""{BUTTON_SIZE_WITH_LABEL - 4}"" Opacity=""0.9"" />
     </StackPanel>
     {BadgeDot}
+    {NotifDotXaml("0,3,13,0")}
 </Grid>
 </DataTemplate>");
 
@@ -995,6 +1017,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
                    Stretch=""Uniform"" VerticalAlignment=""Center"" Margin=""8,0,8,0"" />
             {BadgeDot}
+    {NotifDotXaml("0,5,5,0")}
         </Grid>
         <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fontSize}""
                    TextTrimming=""CharacterEllipsis"" VerticalAlignment=""Center""
@@ -1407,7 +1430,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             _windowHelper.IsAlwaysOnTop = true;
             Trace("before-show");
             if (_parentPopup == null) _isPopupCurrentlyOpen = true;
-          //  Debug.WriteLine($"[Init] pos={(_receivedCursorPos.HasValue ? $"{_receivedCursorPos.Value.X},{_receivedCursorPos.Value.Y}" : "null")} fromTaskbar={IsLaunchedFromTaskbar(_receivedCursorPos)} autoHide={NativeMethods.IsTaskbarAutoHide()}");
+            //  Debug.WriteLine($"[Init] pos={(_receivedCursorPos.HasValue ? $"{_receivedCursorPos.Value.X},{_receivedCursorPos.Value.Y}" : "null")} fromTaskbar={IsLaunchedFromTaskbar(_receivedCursorPos)} autoHide={NativeMethods.IsTaskbarAutoHide()}");
             if (_parentPopup != null) {
                 PositionSubPopupNearParent();
                 MainGrid.UpdateLayout();
@@ -2481,7 +2504,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     OpenNestedGroup(popupItem);
                 }
                 else if (popupItem.IsFolder) {
-                    OpenFolderPopup(popupItem.FolderPath, from: popupItem);  
+                    OpenFolderPopup(popupItem.FolderPath, from: popupItem);
                 }
                 else {
                     var root = this;
@@ -2680,13 +2703,13 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
         private async void GridView_RightTapped(object sender, RightTappedRoutedEventArgs e) {
             var item = (e.OriginalSource as FrameworkElement)?.DataContext as PopupItem;
             if (item != null) await ShowItemMenuAsync(item, e);
-           
+
         }
 
         private bool _isLoaded = false;
         private bool _isCardLayout;
 
-    
+
         private async void Window_Activated(object sender, WindowActivatedEventArgs e) {
             if (e.WindowActivationState == WindowActivationState.Deactivated) {
                 Trace("deactivated");
@@ -2694,7 +2717,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 if (_focusTimer != null) return;
                 if (_isClosing) return;
                 if (!this.AppWindow.IsVisible) return;
-                 _isClosing = true;
+                _isClosing = true;
 
                 bool wasLoaded = _isLoaded;
                 if (!_isFlyoutOpen)

@@ -1,20 +1,21 @@
 # AppGroup Extension Developer Guide (.agx)
 
-Guide version 1 · host contract 1 (what an extension declares as `"contract"`) · updated December 9, 2026
+Guide version 2 · host contract 2 (what an extension declares as `"contract"`) · updated December 18, 2026
 
 An AppGroup extension is a .NET DLL that the host loads on demand. It ships as an `.agx` file (a zip) that users install from the **Browse** tab of the Extensions page (a list of published releases), or from a file with **Install from file**. Adding an extension needs **no changes to the AppGroup project**.
 
 > **About the diagrams.** The pictures in this guide are written in Mermaid. GitHub, GitLab, VS Code (Markdown preview) and Obsidian draw them for you. If your viewer shows a block of text that starts with the word `mermaid` instead of a picture, the sentences around it say the same thing.
 
-An extension can do five things, alone or together:
+An extension can do six things, alone or together:
 
 | Kind | What it does | Manifest parts |
 | --- | --- | --- |
 | **Popup extension** | Shows its own window when the user clicks an item (a folder, a group). | `handles` |
 | **Group fields** | Adds per-group settings and is told about every group. | `groupFields`, `activation` |
 | **Elements** | Places its own XAML (buttons, toggles, cards) in the AppGroup UI, and can add its own tab to the Customize dialog. | `elements`, `tabs` |
-| **Item badges** | Draws a small colored dot under items in AppGroup's popups. | `decorates` (section 9) |
+| **Item badges** | Draws a small colored bar under items in AppGroup's popups, or a round dot on an item's icon corner. | `decorates` (section 9) |
 | **Click interception** | Handles a left-click on a popup item before the host launches it. | `intercepts` (section 9) |
+| **Click observer** | Is told about a left-click on a popup item, without being able to stop it. Needs contract 2. | `observes` (section 9) |
 
 Not sure which of these you need? Start from what you want to happen and follow the arrows:
 
@@ -26,11 +27,13 @@ flowchart TD
     A --> D["Add buttons, toggles or a tab<br/>to AppGroup's screens"]
     A --> E["Show a small colored dot<br/>on popup items"]
     A --> F["Run my own code when a<br/>popup item is left-clicked"]
+    A --> G["Just know when a popup<br/>item is left-clicked"]
     B --> B1["Manifest: handles<br/>Code: IAppGroupExtension"]
     C --> C1["Manifest: groupFields<br/>Code: IGroupAware"]
     D --> D1["Manifest: elements and tabs<br/>Code: IElementAware"]
     E --> E1["Manifest: decorates<br/>Code: IItemDecorator"]
     F --> F1["Manifest: intercepts<br/>Code: IItemClickHandler"]
+    G --> G1["Manifest: observes<br/>Code: IItemClickObserver"]
 ```
 
 Every extension also has the `IAppGroupExtension` class (section 5), even one that never shows a window. You can mix: one extension may use several of the boxes above.
@@ -58,7 +61,7 @@ The *Show on Tray* extension (section 11) is a **background extension**: its man
 
 1. Create a WinUI 3 class library named `MyExt.Extension`. The name **must end in `.Extension`**.
 2. Copy the csproj from section 3. Make sure the `AppGroup.Extensibility` project (`Contract.cs` and its csproj, part of the AppGroup source) sits next to your project, or change the `ProjectReference` path to where it is.
-3. Add the manifest `MyExt.Extension.json` (section 4). Use `"contract": 1`. If you will publish updates on GitHub, also set `"repo"` (section 12).
+3. Add the manifest `MyExt.Extension.json` (section 4). Use `"contract": 1`, or 2 if you use the contract 2 features (section 9). If you will publish updates on GitHub, also set `"repo"` (section 12).
 4. Add a public class that implements `IAppGroupExtension` (section 5), plus `IGroupAware` (or `IAsyncGroupAware`), `IElementAware`, `IItemDecorator` and/or `IItemClickHandler` if you need them.
 5. If you place UI, add an element XAML file named `MyExt.Extension.<Something>.xaml` (section 8) and exclude it from compilation.
 6. Build.
@@ -86,7 +89,7 @@ flowchart TD
 - At startup the host reads only the manifests. The DLL is loaded lazily, on the first request it handles.
 - An extension is loaded at launch instead when its manifest has `"activation": "startup"` or declares `groupFields`, because the host sends it the group list straight away.
 - An extension that only places `elements` is loaded when the page that shows its element is built, so it does not need `activation`.
-- An extension that only `decorates` or `intercepts` is loaded the first time a popup asks it for badges or a click, so it does not need `activation` either.
+- An extension that only `decorates`, `intercepts` or `observes` is loaded the first time a popup asks it for badges or a click, so it does not need `activation` either.
 - For popup extensions the host asks each enabled extension to handle a **kind** (declared in `handles`). Today the host emits `folder` and `group`.
 - The host owns each extension's `settings.json`: the enabled flag, your settings, and the per-group values. Your code never reads or writes it.
 - Everything runs **in-process on the UI thread**: `Configure`, `ShowAsync`, `CloseAll`, `Tick`, `GroupsChanged`, `DirectTarget`, `ElementCreated`, `GetBadges` and `ItemClicked`. One exception: when an error that no `try`/`catch` observed (an unobserved task exception) is the third one counted against your extension, the host calls `CloseAll` from the thread that reported it, which is not the UI thread. Make `CloseAll` safe to call from any thread, especially in a background extension that removes tray icons or hooks.
@@ -120,9 +123,12 @@ The layout of your element **inside** its card is yours. Where the card sits and
 
 ### Contract version
 
-The manifest `contract` number says which host features the extension needs. A number above what the host supports makes the host ignore the package at discovery and refuse it at install. The current host supports contract **1**.
+The manifest `contract` number says which host features the extension needs. A number above what the host supports makes the host ignore the package at discovery and refuse it at install. The current host supports contract **2**.
 
-Contract 1 covers everything in this guide: popup extensions, typed `settings` (toggle, int, text, choice), `groupFields` (including `render`), `elements` (including `WindowHandle` and `AddItemAsync`), badges and click interception. You can omit `contract`; it defaults to 1. Do **not** set 2 or higher: the host will ignore your package.
+- **Contract 1** covers popup extensions, typed `settings` (toggle, int, text, choice), `groupFields` (including `render`), `elements` (including `WindowHandle` and `AddItemAsync`), badges (the bar under an item) and click interception.
+- **Contract 2** adds the round dot badge (`ItemBadge.Shape = "dot"`) and the click observer (`IItemClickObserver` with `"observes"`), both in section 9. It also makes the order of extensions deterministic: where several extensions compete (a badge slot, a click), the extension `id` decides, not load order.
+
+You can omit `contract`; it defaults to 1. **Declare 2 only if your extension uses a contract 2 feature.** An extension at contract 1 runs on both older and newer hosts. An extension at contract 2 is refused by a host that only supports 1, with "This extension needs a newer version of AppGroup", which is better than a badge that silently draws wrong. Do **not** set 3 or higher: the host will ignore your package.
 
 ### Errors, disabling and safe mode
 
@@ -272,11 +278,12 @@ File name: `<AssemblyName>.json`, for example `MyExt.Extension.json`.
 | `changelog` | no | Newest first. Each entry: `version`, optional `date`, and `changes` (a list of strings). An entry with an empty `version` or no changes is skipped. The install dialog shows only the entry whose `version` **equals** the version being installed (see below); the settings page shows all entries on its **Changelog** tab. |
 | `icon` | no | Defaults to `<AssemblyName>.png`. |
 | `iconGlyph` | no | A Segoe Fluent Icons glyph (for example `"\uEA86"`) shown in the card, the settings page and the install dialog when there is no icon file. Without both an icon file and a glyph, the card uses a default glyph. |
-| `contract` | no | Defaults to 1. Keep it at 1. |
+| `contract` | no | Defaults to 1. Set 2 only if you use `ItemBadge.Shape` or `observes`; otherwise keep it at 1. |
 | `activation` | no | `"startup"` loads the extension at launch and sends it the group list. Anything else loads it lazily, unless it declares `groupFields`. An extension whose only job is `elements` does **not** need it: the DLL loads when the page showing its element is built. |
 | `handles` | for popup extensions | Item kinds served: `folder`, `group`. Use `[]` for an extension that only adds fields or elements. |
-| `decorates` | no | `["popup.item"]`: the extension draws badges under popup items (section 9). Unknown targets are skipped and logged. |
+| `decorates` | no | `["popup.item"]`: the extension draws badges on popup items (section 9). Unknown targets are skipped and logged. |
 | `intercepts` | no | `["popup.item.click"]`: the extension may handle a click on a popup item (section 9). Unknown targets are skipped and logged. |
+| `observes` | no | `["popup.item.click"]`: the extension is told about a click on a popup item and cannot stop it (section 9). Needs `"contract": 2`. Unknown targets are skipped and logged. |
 | `settings` | no | Typed settings, see "Settings" below. |
 | `groupFields` | no | Per-group values (section 7). |
 | `elements` | no | XAML the extension places in the UI (section 8). |
@@ -331,6 +338,7 @@ The dialog also lists what the extension asks for under **This extension**, read
 | Opens nested groups as a popup | `handles` has `group` |
 | Sees the path and arguments of every popup item | `decorates` has `popup.item` |
 | Can stop a click on a popup item from launching it | `intercepts` has `popup.item.click` |
+| Is told when a popup item is clicked | `observes` has `popup.item.click` |
 | Adds its own interface inside AppGroup's windows | at least one entry in `elements` or `tabs` |
 | Runs in the background from startup | `"activation": "startup"`, or at least one `groupFields` entry |
 
@@ -914,16 +922,20 @@ Elements are rebuilt every time the page is shown. Each visit creates fresh cont
 
 ## 9. Popup items: badges and click interception
 
-Two optional interfaces let an extension react to the items in AppGroup's popups. Both work for background extensions (`"handles": []`); the host loads the DLL the first time it needs it.
+Three optional interfaces let an extension react to the items in AppGroup's popups. Both work for background extensions (`"handles": []`); the host loads the DLL the first time it needs it.
 
 ```csharp
 public sealed record ItemInfo(string Path, string? Args, string Name,
     bool IsFolder, bool IsSubgroup, string? SubgroupName, string? GroupName);
 
-public sealed record ItemBadge(string Color);
+public sealed record ItemBadge(string Color)
+{
+    public string Shape { get; init; } = "bar";   // "bar" (default) or "dot" (contract 2)
+}
 
-public interface IItemDecorator   { ItemBadge?[] GetBadges(IReadOnlyList<ItemInfo> items); }
-public interface IItemClickHandler { bool ItemClicked(ItemInfo item); }
+public interface IItemDecorator     { ItemBadge?[] GetBadges(IReadOnlyList<ItemInfo> items); }
+public interface IItemClickObserver { void ItemClicked(ItemInfo item); }          // contract 2
+public interface IItemClickHandler  { bool ItemClicked(ItemInfo item); }
 ```
 
 | `ItemInfo` member | Meaning |
@@ -940,19 +952,39 @@ Manifest: `"decorates": [ "popup.item" ]`.
 
 - `GetBadges` is called on the UI thread when a popup is filled and then about **every 2 seconds while the popup is visible** (hidden popups are not polled). Each open popup polls on its own, so keep the call **cheap**: no blocking I/O, no long loops.
 - Return an array the same length as `items`; `null` means no badge for that item. A shorter array leaves the remaining items without a badge, extra entries are ignored.
-- `ItemBadge.Color` is `"#RRGGBB"`, `"#AARRGGBB"`, `"accent"` (the Windows accent color) or `"auto"` (a grey that suits the current light/dark theme). An unreadable value draws grey. The host owns the shape and position of the dot.
-- If several extensions decorate, the first non-null badge for an item wins.
+- `ItemBadge.Color` is `"#RRGGBB"`, `"#AARRGGBB"`, `"accent"` (the Windows accent color) or `"auto"` (a grey that suits the current light/dark theme). An unreadable value draws grey. The host owns the exact look and position. `Shape` picks one of two slots (contract 2): `"bar"`, the default, is a small bar under the icon, and `"dot"` is a round dot on the icon's top-right corner. Write `new ItemBadge("#E22334") { Shape = "dot" }` for a dot.
+- Each slot shows one badge per item, so a bar from one extension and a dot from another appear together. If several extensions put a badge in the same slot, the first non-null one wins, in order of extension `id` (case-insensitive), so the result is the same on every machine.
 - Badges are drawn only in AppGroup's own popup window. Windows that a popup extension draws (folder and nested-group popups) get no badges. `GroupName` is the name of the group that popup shows.
 - Polling starts when a popup is filled, and only if a decorator is enabled at that moment. An extension enabled while a popup is open gets its badges the next time that popup is filled. If every decorator is disabled, the poll stops and the badges are cleared.
 - `Configure` is not called before `GetBadges`. An extension that only decorates sees default settings and theme until another host call has configured it, so do not base badges on settings you did not already receive.
 - An exception from `GetBadges` counts toward the 3-error limit (section 1).
+
+For example, a red dot on the icon corner of every item that has a notification (needs contract 2; a bar needs no `Shape`):
+
+```csharp
+public ItemBadge?[] GetBadges(IReadOnlyList<ItemInfo> items) =>
+    items.Select(i => HasNotification(i.Path) ? new ItemBadge("#E22334") { Shape = "dot" } : null).ToArray();
+```
+
+### Click observer (`IItemClickObserver`)
+
+Manifest: `"observes": [ "popup.item.click" ]` and `"contract": 2`.
+
+- `ItemClicked` is called on the UI thread when the user **left-clicks** a popup item, **after the popups have been closed**. `Configure` is called first.
+- Every enabled observer is called, in order of extension `id`, **before** the interceptors below. An observer cannot stop the launch and does not stop other observers or interceptors from being called. Use it when you only need to know about a click, for example to mark something as seen.
+- The same clicks that never reach an interceptor never reach an observer (see the list under Click interception).
+- An exception counts toward the 3-error limit (section 1).
+
+```csharp
+public void ItemClicked(ItemInfo item) => MarkSeen(item.Path);   // nothing to return, the host still launches the item
+```
 
 ### Click interception (`IItemClickHandler`)
 
 Manifest: `"intercepts": [ "popup.item.click" ]`.
 
 - `ItemClicked` is called on the UI thread when the user **left-clicks** a popup item, **after the popups have been closed**. `Configure` is called first, so your settings are current.
-- Return `true` if you handled the click: the host does not launch the item. Return `false` to let the host launch it. The first handler that returns `true` wins. An exception counts as `false` and toward the 3-error limit.
+- Return `true` if you handled the click: the host does not launch the item. Return `false` to let the host launch it. Handlers are asked in order of extension `id`, and the first one that returns `true` wins. An exception counts as `false` and toward the 3-error limit.
 - Do not launch the item yourself and then return `false`: it would start twice. To launch something other than the item, return `true` and raise `ActionRequested("launch", path, args)` (section 6).
 - Not every click comes here. With a `folder` popup extension enabled, folder items (they open the folder popup) never pass through. Without one, a folder is an ordinary item (`IsFolder` is false) and reaches `ItemClicked` like any other. Nested groups that a `group` popup extension handles never pass through, and neither do the right-click menu actions (Open, Run as Administrator, Open File Location). A nested group with no `group` extension does arrive, with `IsSubgroup` true.
 
@@ -964,7 +996,7 @@ flowchart TD
     B -- Yes --> F["The folder popup opens.<br/>ItemClicked is not called."]
     B -- No --> C{"A nested group that a group<br/>popup extension handles?"}
     C -- Yes --> G["The group popup opens.<br/>ItemClicked is not called."]
-    C -- No --> D["The popups close, then ItemClicked(item)<br/>is called on each extension that intercepts"]
+    C -- No --> D["The popups close, then ItemClicked(item) is called on<br/>every observer, then on each extension that intercepts"]
     D --> E{"Does one of them return true?"}
     E -- Yes --> H["Handled. The host does not launch the item."]
     E -- No --> I["The host launches the item"]
@@ -1162,7 +1194,7 @@ flowchart TD
     A["You change your code"] --> B["Raise version in the manifest and add a<br/>changelog entry with the same version"]
     B --> C["Build Release<br/>dotnet build -c Release makes MyExt.agx"]
     C --> D["Create a published GitHub release<br/>tag agx-MyExt-v1.0.1, with the .agx attached"]
-    D --> E["AppGroup checks GitHub<br/>at most every 30 minutes, or when the user presses Check for updates"]
+    D --> E["AppGroup checks GitHub: at startup, when the Extensions page opens,<br/>when the update feed shows something newer (polled every 15 minutes),<br/>or when the user presses Check for updates"]
     E --> F{"Newer version, and the package id and<br/>version match the release?"}
     F -- No --> J["No update is offered, or it is refused"]
     F -- Yes --> G["The card shows v1.0.1 available"]
@@ -1186,10 +1218,12 @@ When it runs:
 | Trigger | What happens | Limit |
 | --- | --- | --- |
 | **Automatic** (startup, and when the Extensions page opens) | Checks every installed extension. Runs only when the app's "check for updates on startup" setting is on. | At most once per **30 minutes**, and never two at once. |
+| **Background poll** (every 15 minutes while AppGroup runs) | Asks the AppGroup website's update feed, a small page that lists the newest version of each extension published in the default repo `iandiv/AppGroup`. Only when the feed shows a version newer than the installed one that the host does not already know about does it run the check above for every installed extension, ignoring the 30-minute wait and dropping the cached release list. If the feed cannot be reached it runs the normal check instead (still at most once per 30 minutes). It never shows a dialog and never downloads anything from the feed: the feed is only a hint, and the download, the checks and the Update dialog work as described above. Runs only when the app's "check for updates on startup" setting is on. | One small request every 15 minutes (a 304 with no body when nothing changed). The check it starts counts toward the 30-second cooldown below. |
 | **Check for updates** button (Installed tab) | Checks every installed extension again, ignoring the setting and the 30-minute wait. It also drops the cached release list first, so GitHub is asked again. | At most once per **30 seconds**. During that time the button is greyed out and its tooltip reads "Wait Ns" (seconds left). |
 | **Install from file** | After a successful install, the host re-checks that one extension, because a file can be older than the newest release. Runs only when the "check for updates on startup" setting is on. | Uses the cached release list, so it normally costs no GitHub call. |
 
-- The cache holds the release list per repo for 30 minutes, and **a failure is cached too**. A fresh release can therefore take up to 30 minutes to appear, unless the user presses **Check for updates** (Installed) or **Refresh / Retry** (Browse). Both of those share the same 30-second cooldown. Unauthenticated GitHub allows 60 calls per hour per IP.
+- The cache holds the release list per repo for 30 minutes, and **a failure is cached too**. A fresh release can therefore take up to 30 minutes to appear to a check that uses the cache, unless the user presses **Check for updates** (Installed) or **Refresh / Retry** (Browse). Both of those share the same 30-second cooldown. Unauthenticated GitHub allows 60 calls per hour per IP.
+- The background poll only covers extensions published in the default repo `iandiv/AppGroup`, and it lists a release only if it follows the same rules as above (published, not a prerelease, tag `agx-<id>-v<version>`, `.agx` attached). For those extensions a new release usually shows within about 15 to 20 minutes while AppGroup keeps running, and at worst around 30 (the poll interval plus the feed's own short cache). An extension whose manifest sets another `repo` is not in the feed. It is still found at startup, when the Extensions page opens, and with the **Check for updates** button.
 - The **Browse** tab of the Extensions page uses the same release scan, for the default repo `iandiv/AppGroup` only (a `repo` in your manifest does not add it to Browse). It lists the highest published version per id. The card shows the release **name** as the title (the id if the name is empty or equals the tag), the **first line of the release notes** as the description, and the version from the tag. There is no manifest field and no icon: write a clear release name and a useful first line. Install and Update use the same download, checks and **Update Extension** dialog as above.
 - A found update shows a **v1.2.3 available** badge and an **Update** button on the card and on the settings page. The entry disappears by itself once the installed version catches up.
 - The check gives no message when nothing newer is found. The button only becomes enabled again after the cooldown; hovering it meanwhile shows how many seconds are left.
@@ -1229,7 +1263,7 @@ Attach the debugger to AppGroup. Failures are written to the Debug output:
 | `Tab <id>:` / `Tab <id>/<key>:` | A `tabs` entry was skipped (missing, invalid or duplicate `key`, or missing `title`), or its `showWhen` is unknown and `always` is used. |
 | `DirectTarget <id>:` | `IGroupOpenHandler.DirectTarget` threw. It counts toward the 3-error limit. |
 | `Groups <id>:` | `GroupsChanged` or `GroupsChangedAsync` threw. It counts toward the 3-error limit. |
-| `TryHandleItemClick: N interceptor(s)` and `ItemClick '<path>' handled=...` | How many extensions were asked about a click, and whether one handled it. A line `isHandler=False` for your extension means the DLL does not implement the host's `IItemClickHandler`: usually the contract DLL was shipped with the extension (section 3). |
+| `TryHandleItemClick: N interceptor(s)` and `ItemClick '<path>' handled=...` | How many extensions were asked about a click, and whether one handled it. A line `isHandler=False` for your extension means the DLL does not implement the host's `IItemClickHandler`: usually the contract DLL was shipped with the extension (section 3). Observers are not counted in this line. |
 | `Browse <repo>:` | Loading the Browse list failed (no network, GitHub rate limit). The tab shows a message and a **Retry** button, which is disabled for 30 seconds after each use. |
 | `Update check <id>:` | Looking for a newer release failed (no network, GitHub rate limit, bad repo). The same line is used by the automatic check, the **Check for updates** button and the check after **Install from file**. |
 | `Ext update download <id>:` | Downloading or verifying the update package failed. |
@@ -1242,7 +1276,7 @@ Attach the debugger to AppGroup. Failures are written to the Debug output:
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Extension not listed | `AssemblyName` does not end in `.Extension`, manifest name differs from the DLL name, `contract` above 1, or invalid JSON | Check names, set `"contract": 1`, read `Manifest <file>:` |
+| Extension not listed | `AssemblyName` does not end in `.Extension`, manifest name differs from the DLL name, `contract` above what the host supports (2), or invalid JSON | Check names, use `"contract": 1` (or 2 only for contract 2 features), read `Manifest <file>:` |
 | DLL fails to load | Contract DLL shipped with the extension, or a different Windows App SDK version | `Private=false` on the contract reference; use `1.6.250228001` |
 | `FileNotFoundException` or `FileLoadException` for a NuGet assembly | The DLL is not in the resources folder `<AssemblyName>\` (a DLL beside your extension DLL is not installed), or it is an assembly the host already ships at an older version | Put it in `<AssemblyName>\`, or merge it into your assembly; build against the host's version of shared assemblies (section 10, "Dependencies") |
 | `TypeInitializationException` from a library that wraps native code (its inner exception is a `DllNotFoundException`, for Sqlite "Unable to load DLL 'e_sqlite3'") | The native file is under `runtimes`, which the installer skips and the host does not load | Native libraries are not loaded yet (section 10). Use a managed library or merge it into your assembly |

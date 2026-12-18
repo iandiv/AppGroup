@@ -193,6 +193,7 @@
 		<ProjectReference Include="..\GroupHotkeys.Extension\GroupHotkeys.Extension.csproj"         ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
 		<ProjectReference Include="..\HoverOpen.Extension\HoverOpen.Extension.csproj"               ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
 		<ProjectReference Include="..\NestedGroups.Extension\NestedGroups.Extension.csproj"         ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\NotificationBadges.Extension\NotificationBadges.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
 		<ProjectReference Include="..\RunningIndicator.Extension\RunningIndicator.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
 		<ProjectReference Include="..\ShowOnTray.Extension\ShowOnTray.Extension.csproj"             ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
 		<ProjectReference Include="..\TaskbarSeparator.Extension\TaskbarSeparator.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />

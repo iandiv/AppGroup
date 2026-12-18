@@ -193,7 +193,10 @@ public sealed record ItemInfo(string Path, string? Args, string Name,
     bool IsFolder, bool IsSubgroup, string? SubgroupName, string? GroupName);
 
 /// <summary>A dot under an item. Color: "#RRGGBB", "#AARRGGBB", "accent" or "auto" (a grey that suits the current theme). The host owns shape and position.</summary>
-public sealed record ItemBadge(string Color);
+public sealed record ItemBadge(string Color)
+{
+    public string Shape { get; init; } = "bar";   // "bar" (default) or "dot"
+}
 
 /// <summary>
 /// Optional. Needs "decorates": ["popup.item"] in the manifest. Called on the UI thread each time the host
@@ -208,3 +211,10 @@ public interface IItemDecorator { ItemBadge?[] GetBadges(IReadOnlyList<ItemInfo>
 /// Configure is called first, so your toggles are current. Right-click menu actions do not pass through here.
 /// </summary>
 public interface IItemClickHandler { bool ItemClicked(ItemInfo item); }
+
+/// <summary>
+/// Optional. Needs "observes": ["popup.item.click"] in the manifest (contract 2). Called when the user left-clicks a popup item,
+/// after the popups are closed, for every observing extension. It cannot stop the launch and does not block other extensions' handlers.
+/// Configure is called first. Exceptions count toward the 3-error limit.
+/// </summary>
+public interface IItemClickObserver { void ItemClicked(ItemInfo item); }

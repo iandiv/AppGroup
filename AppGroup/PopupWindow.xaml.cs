@@ -46,6 +46,8 @@ namespace AppGroup {
         public string HeaderPosition { get; set; } = "Top";
         public string Layout { get; set; } = "Default";
         public bool OpenDirectly { get; set; } = true;
+        public bool ShowTooltips { get; set; } = true;
+        public bool ShowEditButton { get; set; } = true;
 
         public bool ShowOnTray { get; set; } = false;
         public string SortMode { get; set; } = "Manual";
@@ -57,6 +59,8 @@ namespace AppGroup {
         public string Path { get; set; }
         public string Name { get; set; }
         public string ToolTip { get; set; }
+        // What the hover tooltip shows. null = no tooltip (group option "Tooltips" off). ToolTip itself stays: labels and "Copy name" use it.
+        public string TipText { get; set; }
         public string Args { get; set; }
         public string IconPath { get; set; }
         public string CustomIconPath { get; set; }
@@ -188,6 +192,7 @@ namespace AppGroup {
         private const string ClickTarget = "popup.item.click";
         private string _sortMode = "Manual";
         private bool _showLabels = false;
+        private bool _showTooltips = true;
         private int _labelSize = DEFAULT_LABEL_SIZE;
         private string _labelPosition = DEFAULT_LABEL_POSITION;
         private int _currentColumns = 1;
@@ -932,7 +937,7 @@ namespace AppGroup {
     <Grid VerticalAlignment=""Center"" HorizontalAlignment=""Center"" UseLayoutRounding=""True""
           Width=""{BUTTON_SIZE}"" Height=""{BUTTON_SIZE}""
  Background=""Transparent""
-          ToolTipService.ToolTip=""{{Binding ToolTip}}"">
+          ToolTipService.ToolTip=""{{Binding TipText}}"">
 {HotBg}
         <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
              Stretch=""Uniform"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Margin=""{iconPad}"" />
@@ -982,7 +987,7 @@ namespace AppGroup {
     xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 <Grid VerticalAlignment=""Center"" HorizontalAlignment=""Center""
       Width=""{BUTTON_SIZE_WITH_LABEL}"" Height=""{BUTTON_SIZE_WITH_LABEL}""
-      Background=""Transparent"" ToolTipService.ToolTip=""{{Binding ToolTip}}"">
+      Background=""Transparent"" ToolTipService.ToolTip=""{{Binding TipText}}"">
     {HotBg}
     <StackPanel VerticalAlignment=""Center"" HorizontalAlignment=""Center""
                 Width=""{BUTTON_SIZE_WITH_LABEL}"" Height=""{BUTTON_SIZE_WITH_LABEL}"">
@@ -1010,7 +1015,7 @@ namespace AppGroup {
                 $@"<DataTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
 xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 <Grid Width=""{BUTTON_WIDTH_HORIZONTAL_LABEL}"" Height=""{BUTTON_HEIGHT_HORIZONTAL_LABEL}""
-      Background=""Transparent"" ToolTipService.ToolTip=""{{Binding ToolTip}}"">
+      Background=""Transparent"" ToolTipService.ToolTip=""{{Binding TipText}}"">
     {HotBg}
     <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"" HorizontalAlignment=""Left"">
         <Grid Height=""{BUTTON_HEIGHT_HORIZONTAL_LABEL}"">
@@ -1139,6 +1144,12 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     Header.Visibility = Visibility.Collapsed;
                     ScrollView.Margin = new Thickness(0, 5, 0, 5);
                 }
+
+                // Hidden, not collapsed: it keeps its space, so the header (and the popup height) stays the same.
+                HeaderEditButton.Opacity = group.Value.ShowEditButton ? 1 : 0;
+                HeaderEditButton.IsHitTestVisible = group.Value.ShowEditButton;
+                HeaderEditButton.IsTabStop = group.Value.ShowEditButton;
+                _showTooltips = group.Value.ShowTooltips;
 
                 bool useHorizontalLabels = _showLabels && _labelPosition == "Right";
                 DataTemplate selectedItemTemplate;
@@ -1787,7 +1798,8 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
        filteredGroup.Value.ShowOnTray,
        filteredGroup.Value.SortMode ?? "Manual",
        reorderedPaths,
-     iconSize: filteredGroup.Value.IconSize, openDirectly: filteredGroup.Value.OpenDirectly);
+     iconSize: filteredGroup.Value.IconSize, openDirectly: filteredGroup.Value.OpenDirectly,
+     showTooltips: filteredGroup.Value.ShowTooltips, showEditButton: filteredGroup.Value.ShowEditButton);
 
                 string configPath = JsonConfigHelper.GetDefaultConfigPath();
                 _json = JsonConfigHelper.ReadJsonFromFile(configPath);
@@ -1829,7 +1841,8 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
       filteredGroup.Value.ShowOnTray,
       filteredGroup.Value.SortMode ?? "Manual",
       newPathOrder,
-     iconSize: filteredGroup.Value.IconSize, openDirectly: filteredGroup.Value.OpenDirectly);
+     iconSize: filteredGroup.Value.IconSize, openDirectly: filteredGroup.Value.OpenDirectly,
+     showTooltips: filteredGroup.Value.ShowTooltips, showEditButton: filteredGroup.Value.ShowEditButton);
                 }
 
                 _json = File.ReadAllText(JsonConfigHelper.GetDefaultConfigPath());
@@ -1893,6 +1906,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                         Path = path,
                         Name = Path.GetFileNameWithoutExtension(path),
                         ToolTip = tooltip,
+                        TipText = _showTooltips ? tooltip : null,
                         Icon = null,
                         Args = properties.Args ?? "",
                         IconPath = customIconPath,
@@ -2489,7 +2503,8 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
       JsonConfigHelper.GetDefaultConfigPath(), groupId, g.GroupName, g.GroupHeader, g.GroupIcon, g.GroupCol,
       g.ShowLabels, g.LabelSize > 0 ? g.LabelSize : DEFAULT_LABEL_SIZE,
       g.LabelPosition ?? DEFAULT_LABEL_POSITION, g.HeaderPosition ?? "Top", g.Layout ?? "Default",
-    g.ShowOnTray, g.SortMode ?? "Manual", order, iconSize: g.IconSize, openDirectly: g.OpenDirectly);
+    g.ShowOnTray, g.SortMode ?? "Manual", order, iconSize: g.IconSize, openDirectly: g.OpenDirectly,
+    showTooltips: g.ShowTooltips, showEditButton: g.ShowEditButton);
                 }
             }
             catch (Exception ex) {

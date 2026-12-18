@@ -215,6 +215,18 @@
                                 </Grid>
                             </Border>
 
+                            <Border x:Name="ShowEditButtonPanel" Opacity="0.5" Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Edit button" Style="{StaticResource RowLabel}"/>
+                                    <ToggleSwitch x:Name="ShowEditButtonSwitch" Grid.Column="1" IsOn="True" IsEnabled="False" OnContent="" OffContent="" MinWidth="0"
+                                  VerticalAlignment="Center" Toggled="ShowEditButtonSwitch_Toggled"/>
+                                </Grid>
+                            </Border>
+
                             <!-- ───── Label ───── -->
                             <TextBlock Text="Label" Style="{StaticResource SectionTitle}"/>
 
@@ -249,6 +261,18 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="Position" Style="{StaticResource RowLabel}"/>
                                     <ComboBox x:Name="LabelPositionComboBox" Grid.Column="1" MinWidth="140" IsEnabled="False" SelectionChanged="CustomizePreview_SelectionChanged"/>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Tooltips" Style="{StaticResource RowLabel}"/>
+                                    <ToggleSwitch x:Name="ShowTooltipsSwitch" Grid.Column="1" IsOn="True" OnContent="" OffContent="" MinWidth="0"
+                                  VerticalAlignment="Center"/>
                                 </Grid>
                             </Border>
 
@@ -385,65 +409,65 @@
                     </Grid>
 
                     <Grid Grid.Row="1" Margin="5,0,0,0" Padding="1" CornerRadius="5"  >
-                            <ListView x:Name="ExeListView" ScrollViewer.IsDeferredScrollingEnabled="True"     CanReorderItems="True" CanDragItems="True" DragEnter="ExeListView_DragEnter" Drop="ExeListView_Drop"   DragOver="ExeListView_DragOver" DragItemsCompleted="ExeListView_DragItemsCompleted" AllowDrop="True" SelectionChanged="ExeListView_SelectionChanged" Margin="0" SelectionMode="Single">
-                                <ListView.Resources>
-                                    <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
-                                </ListView.Resources>
-                                <ListView.ItemContainerStyle>
-                                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                                        <Setter Property="Background" Value="Transparent"/>
-                                        <Setter Property="CornerRadius" Value="5"/>
-                                        <Setter Property="Margin" Value="0,0,0,1" />
-                                        <Setter Property="Padding" Value="2,1,2,1" />
+                        <ListView x:Name="ExeListView" ScrollViewer.IsDeferredScrollingEnabled="True"     CanReorderItems="True" CanDragItems="True" DragEnter="ExeListView_DragEnter" Drop="ExeListView_Drop"   DragOver="ExeListView_DragOver" DragItemsCompleted="ExeListView_DragItemsCompleted" AllowDrop="True" SelectionChanged="ExeListView_SelectionChanged" Margin="0" SelectionMode="Single">
+                            <ListView.Resources>
+                                <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+                            </ListView.Resources>
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="CornerRadius" Value="5"/>
+                                    <Setter Property="Margin" Value="0,0,0,1" />
+                                    <Setter Property="Padding" Value="2,1,2,1" />
 
-                                    </Style>
-                                </ListView.ItemContainerStyle>
-                                <ListView.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="20,0,10,0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderThickness="1" CornerRadius="5">
-                                            <Grid HorizontalAlignment="Stretch" ColumnSpacing="5">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Orientation="Horizontal" Spacing="15" Padding="0,15,0,15" VerticalAlignment="Center">
-                                                    <Image Source="{Binding Icon}" Width="25" Height="25"/>
-                                                    <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center"/>
-                                                    <!-- Badge area: extensions place their elements here (slot "editor.item"), one copy per row. -->
-                                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="-7,0,0,0" Visibility="Collapsed"
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="20,0,10,0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderThickness="1" CornerRadius="5">
+                                        <Grid HorizontalAlignment="Stretch" ColumnSpacing="5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal" Spacing="15" Padding="0,15,0,15" VerticalAlignment="Center">
+                                                <Image Source="{Binding Icon}" Width="25" Height="25"/>
+                                                <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center"/>
+                                                <!-- Badge area: extensions place their elements here (slot "editor.item"), one copy per row. -->
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="-7,0,0,0" Visibility="Collapsed"
                                                                 DataContextChanged="ItemElements_DataContextChanged"
                                                                 Loaded="ItemElements_Loaded" Unloaded="ItemElements_Unloaded"/>
-                                                </StackPanel>
-                                                <Border Grid.Column="1" VerticalAlignment="Center" Padding="6,2" CornerRadius="3" BorderThickness="1"
+                                            </StackPanel>
+                                            <Border Grid.Column="1" VerticalAlignment="Center" Padding="6,2" CornerRadius="3" BorderThickness="1"
             MaxWidth="200" Visibility="{Binding ArgsVisibility}"
             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             ToolTipService.ToolTip="{Binding Args}">
-                                                    <TextBlock Text="{Binding ArgsBadgeText}" FontSize="10" Opacity="0.7"
+                                                <TextBlock Text="{Binding ArgsBadgeText}" FontSize="10" Opacity="0.7"
                    TextTrimming="CharacterEllipsis"/>
-                                                </Border>
-                                                <Border Grid.Column="2" VerticalAlignment="Center" Padding="6,2" CornerRadius="3" BorderThickness="1" Margin="0,0,15,0"
+                                            </Border>
+                                            <Border Grid.Column="2" VerticalAlignment="Center" Padding="6,2" CornerRadius="3" BorderThickness="1" Margin="0,0,15,0"
             Visibility="{Binding TypeVisibility}"
             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                                                    <TextBlock Text="{Binding TypeLabel}" FontSize="10" Opacity="0.7"/>
-                                                </Border>
-                                                <Button Click="EditItem_Click" Padding="10" Background="Transparent" BorderThickness="0" Tag="{Binding}" Grid.Column="3" HorizontalAlignment="Right">
-                                                    <FontIcon Glyph="&#xe70f;" FontSize="12"/>
-                                                </Button>
-                                                <Button Click="RemoveItem_Click" Padding="10" Background="Transparent" BorderThickness="0" Tag="{Binding}" Grid.Column="4" HorizontalAlignment="Right">
-                                                    <FontIcon Glyph="&#xe711;" FontSize="12"/>
-                                                </Button>
-                                            </Grid>
+                                                <TextBlock Text="{Binding TypeLabel}" FontSize="10" Opacity="0.7"/>
+                                            </Border>
+                                            <Button Click="EditItem_Click" Padding="10" Background="Transparent" BorderThickness="0" Tag="{Binding}" Grid.Column="3" HorizontalAlignment="Right">
+                                                <FontIcon Glyph="&#xe70f;" FontSize="12"/>
+                                            </Button>
+                                            <Button Click="RemoveItem_Click" Padding="10" Background="Transparent" BorderThickness="0" Tag="{Binding}" Grid.Column="4" HorizontalAlignment="Right">
+                                                <FontIcon Glyph="&#xe711;" FontSize="12"/>
+                                            </Button>
+                                        </Grid>
 
-                                        </Border>
+                                    </Border>
 
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
                         <!-- Empty view -->
                         <StackPanel x:Name="EmptyState" Visibility="Collapsed" Spacing="6"    Margin="0,0,0,70"
                 HorizontalAlignment="Center" VerticalAlignment="Center">

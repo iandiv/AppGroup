@@ -275,6 +275,7 @@ namespace AppGroup {
             PreviewHeader.Visibility = header ? Visibility.Visible : Visibility.Collapsed;
             PreviewHeaderText.Text = string.IsNullOrWhiteSpace(GroupNameTextBox.Text) ? "Group name" : GroupNameTextBox.Text.Trim();
             PreviewHeaderEdit.Padding = new Thickness(card ? 10 : 7);
+            PreviewHeaderEdit.Opacity = ShowEditButtonSwitch.IsOn ? 1 : 0;   // hidden, not collapsed: same as the popup, the header keeps its height
             PreviewHeader.Margin = headerTop
                 ? (card ? new Thickness(15, 5, 5, 5) : new Thickness(10, 5, 5, -5))
                 : (card ? new Thickness(15, 1, 5, 5) : new Thickness(10, -5, 5, 5));

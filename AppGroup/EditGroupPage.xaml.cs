@@ -1343,9 +1343,13 @@ namespace AppGroup {
         private void GroupHeader_Toggled(object sender, RoutedEventArgs e) {
             HeaderPositionComboBox.IsEnabled = GroupHeader.IsOn;
             HeaderPositionPanel.Opacity = GroupHeader.IsOn ? 1.0 : 0.5;
+            ShowEditButtonSwitch.IsEnabled = GroupHeader.IsOn;
+            ShowEditButtonPanel.Opacity = GroupHeader.IsOn ? 1.0 : 0.5;
             EnforceLayoutConstraints();
             UpdateCustomizePreview();
         }
+
+        private void ShowEditButtonSwitch_Toggled(object sender, RoutedEventArgs e) => UpdateCustomizePreview();
 
         private void ShowLabels_Toggled(object sender, RoutedEventArgs e) {
             bool on = ShowLabels.IsOn;
@@ -1402,6 +1406,8 @@ namespace AppGroup {
                         string sortMode = groupNode["sortMode"]?.GetValue<string>() ?? DEFAULT_SORT_MODE;
                         string iconSize = groupNode["iconSize"]?.GetValue<string>() ?? "Normal";
                         bool openDirectly = groupNode["openDirectly"]?.GetValue<bool>() ?? true;
+                        bool showTooltips = groupNode["showTooltips"]?.GetValue<bool>() ?? true;
+                        bool showEditButton = groupNode["showEditButton"]?.GetValue<bool>() ?? true;
                         // guard File.Copy — only copy if the icon file actually exists
                         string resolvedTempIcon = null;
                         if (!string.IsNullOrEmpty(groupIcon) && File.Exists(groupIcon)) {
@@ -1449,6 +1455,8 @@ namespace AppGroup {
 .FirstOrDefault(i => i.Content.ToString() == sortMode);
                             SelectIconSize(iconSize);
                             OpenDirectlySwitch.IsOn = openDirectly;
+                            ShowTooltipsSwitch.IsOn = showTooltips;
+                            ShowEditButtonSwitch.IsOn = showEditButton;
                             // clear ExeFiles before adding on reload to avoid accumulation
                             ExeFiles.Clear();
                         });
@@ -1560,6 +1568,8 @@ namespace AppGroup {
                 _pendingColumns = null;
                 selectedIconPath = string.Empty;
                 OpenDirectlySwitch.IsOn = true;
+                ShowTooltipsSwitch.IsOn = true;
+                ShowEditButtonSwitch.IsOn = true;
                 IconPreviewImage.Source = new BitmapImage(new Uri("ms-appx:///default_preview.png"));
                 ApplicationCount.Text = string.Empty;
                 ExeFiles.Clear();
@@ -2234,7 +2244,7 @@ namespace AppGroup {
        JsonConfigHelper.GetDefaultConfigPath(),
        GroupId, newGroupName, groupHeader, icoFilePath, groupCol,
        showLabels, labelSize, labelPosition, headerPosition, layout, _legacyShowOnTray, sortMode, paths, openDirectly: OpenDirectlySwitch.IsOn,
-       iconSize: iconSize);
+       iconSize: iconSize, showTooltips: ShowTooltipsSwitch.IsOn, showEditButton: ShowEditButtonSwitch.IsOn);
                     SaveExtensionValues();   // stores the extension fields, then tells the extensions
                     CleanupUnusedCopies();
                     Program.SyncGroupJumpLists();   // so a newly pinned icon already has its jump list

@@ -2,10 +2,17 @@
   "id": "RunningIndicator",
   "name": "Running Indicator",
   "description": "Shows a dot on popup items whose app is running",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "IanDiv",
   "iconGlyph": "\uEF2D",
   "changelog": [
+    {
+      "version": "1.0.1",
+      "date": "2026-12-18",
+      "changes": [
+        "Packaged desktop apps (for example WinUI 3 apps) now get their running indicator: they are also matched by the package identity of their process"
+      ]
+    },
     {
       "version": "1.0.0",
       "date": "2026-11-26",

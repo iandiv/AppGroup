@@ -2,9 +2,17 @@
   "id": "HoverOpen",
   "name": "Hover to Open",
   "description": "Open an AppGroup group by hovering its taskbar pinned icon or tray icon",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "IanDiv",
   "changelog": [
+    {
+      "version": "1.0.1",
+      "date": "2026-12-15",
+      "changes": [
+        "Recognize whole group names anywhere in localized taskbar labels",
+        "Check other pinned shortcuts and taskbar buttons, including apps without a shortcut file, before clicking"
+      ]
+    },
     {
       "version": "1.0.0",
       "date": "2026-11-26",

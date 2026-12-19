@@ -276,16 +276,8 @@ namespace AppGroup {
                                 string args = pathEntry.Value?["args"]?.GetValue<string>() ?? string.Empty;
                                 allTasks.Add(Task.Run(() => {
 
-                                    // CMD wrapper
                                     try {
-                                        ProcessStartInfo psi = new ProcessStartInfo {
-                                            FileName = "cmd.exe",
-                                            Arguments = $"/c start \"\" \"{path}\" {args}",
-                                            UseShellExecute = true,
-                                            WindowStyle = ProcessWindowStyle.Hidden
-                                        };
-                                        Process process = Process.Start(psi);
-                                        process?.Close();
+                                        AppLauncher.Launch(path, args);
                                     }
                                     catch (Exception ex) {
                                         Debug.WriteLine($"Failed to launch {path}: {ex.Message}");

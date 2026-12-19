@@ -2904,18 +2904,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
         private void TryLaunchApp(string path, string args) {
             try {
-
-                string? workingDirectory = Path.GetDirectoryName(path);
-
-                var psi = new System.Diagnostics.ProcessStartInfo {
-                    FileName = "cmd.exe",
-                    Arguments = $"/c start \"\" \"{path}\" {args}",
-                    UseShellExecute = true,
-                    WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
-                    WorkingDirectory = (!string.IsNullOrEmpty(workingDirectory) && Directory.Exists(workingDirectory) ? workingDirectory : null)
-                };
-                System.Diagnostics.Process.Start(psi)?.Close();
-
+                AppLauncher.Launch(path, args);
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Failed to launch {path}: {ex.Message}");

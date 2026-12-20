@@ -235,9 +235,9 @@ internal static class ExtensionManager {
         WriteBool(e.SettingsFile, "enabled", false);
         Faulted?.Invoke(e.Id);
         try { e.Instance?.CloseAll(); } catch { }
-        DialogService.ShowNotice("Extension turned off",
-            $"AppGroup turned off \u201C{(string.IsNullOrWhiteSpace(e.Name) ? e.Id : e.Name)}\u201D",
-            $"It failed {MaxFaults} times. You can turn it back on from the Extensions page.");
+        DialogService.ShowNotice(Loc.T("ExtTurnedOffTitle"),
+            Loc.T("ExtTurnedOffHeading", string.IsNullOrWhiteSpace(e.Name) ? e.Id : e.Name),
+            Loc.T("ExtTurnedOffBody", MaxFaults));
         Debug.WriteLine($"{e.Id}: disabled after {MaxFaults} errors");
     }
 
@@ -1286,18 +1286,18 @@ internal static class ExtensionManager {
     /// <summary>Call on the UI thread (it closes the extension's windows first).</summary>
     public static async Task<bool> UninstallAsync(string id, IProgress<(int Percent, string Text)>? progress = null) {
         if (!_all.TryGetValue(id, out var e)) return false;
-        progress?.Report((10, "Closing…"));
+        progress?.Report((10, Loc.T("ExtProgClosing")));
         SafeDo(e, () => e.Instance?.CloseAll());
 
         string dir = e.Dir;
         string res = e.ResDir;   // XAML/dependency resource folder
         bool ok = await Task.Run(() => {
             try {
-                progress?.Report((40, "Removing files…"));
+                progress?.Report((40, Loc.T("ExtProgRemovingFiles")));
                 RemoveFiles(dir, keepSettings: false);
                 TryDeleteDir(res);
                 if (!AppPaths.UsePortableMode) TryDeleteDir(e.ExeResDir);   // compiled XAML next to the exe: may be read-only (Program Files), then it stays
-                progress?.Report((100, "Done"));
+                progress?.Report((100, Loc.T("ExtProgDone")));
             }
             catch (Exception ex) { Debug.WriteLine($"Uninstall {id}: {ex.Message}"); }
             // An empty folder left behind (another program has it as its current directory) is not a failed uninstall.
@@ -1375,11 +1375,11 @@ internal static class ExtensionManager {
     private static ExtInstallResult InstallCore(string agxPath, IProgress<(int Percent, string Text)>? progress) {
         string temp = Path.Combine(Path.GetTempPath(), "AppGroup_ext_" + Guid.NewGuid().ToString("N"));
         try {
-            progress?.Report((5, "Reading package…"));
+            progress?.Report((5, Loc.T("ExtProgReading")));
             string prefix, dllBase;
             using (var zip = ZipFile.OpenRead(agxPath)) {
                 var dll = FindDll(zip);
-                if (dll == null) return new ExtInstallResult(false, "Not a valid package: no *.Extension.dll found.");
+                if (dll == null) return new ExtInstallResult(false, Loc.T("ExtErrNoDll"));
                 prefix = dll[..(dll.LastIndexOf('/') + 1)];
                 dllBase = Path.GetFileNameWithoutExtension(dll);
 
@@ -1391,19 +1391,19 @@ internal static class ExtensionManager {
                         throw new InvalidDataException("Package contains an invalid path.");   // zip-slip guard
                     Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                     entries[i].ExtractToFile(dest, true);
-                    progress?.Report((10 + 50 * (i + 1) / entries.Count, "Extracting…"));
+                    progress?.Report((10 + 50 * (i + 1) / entries.Count, Loc.T("ExtProgExtracting")));
                 }
             }
 
             string src = Path.Combine(temp, prefix.Replace('/', Path.DirectorySeparatorChar));
             string manifest = Path.Combine(src, dllBase + ".json");
-            if (!File.Exists(manifest)) return new ExtInstallResult(false, "Not a valid package: manifest is missing.");
+            if (!File.Exists(manifest)) return new ExtInstallResult(false, Loc.T("ExtErrNoManifest"));
 
             var n = JsonNode.Parse(File.ReadAllText(manifest))!.AsObject();
             string id = n["id"]?.GetValue<string>() ?? "";
-            if (!_idRx.IsMatch(id)) return new ExtInstallResult(false, "The manifest has an invalid id.");
+            if (!_idRx.IsMatch(id)) return new ExtInstallResult(false, Loc.T("ExtErrBadId"));
             if ((n["contract"]?.GetValue<int>() ?? 1) > ContractVersion)
-                return new ExtInstallResult(false, "This extension needs a newer version of AppGroup.");
+                return new ExtInstallResult(false, Loc.T("ExtErrNeedsNewer"));
 
             // Compiled XAML (.xbf) is resolved only next to the exe. Portable: the resources copy below puts it there. Otherwise place it there now.
             // When the exe folder is read-only (Program Files) that works only if the same files are already there (the build put them there).
@@ -1417,7 +1417,7 @@ internal static class ExtensionManager {
                     }
                     catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
                         if (!SameFile(f, dest))
-                            return new ExtInstallResult(false, "This extension has compiled XAML windows. They must be placed next to AppGroup.exe, and this installation cannot write there. Use the portable version, or install AppGroup in a folder you can write to.");
+                            return new ExtInstallResult(false, Loc.T("ExtErrXamlWindows"));
                     }
                     File.Delete(f);   // the temp copy only: it must not also land in the user resources folder
                 }
@@ -1428,19 +1428,19 @@ internal static class ExtensionManager {
             bool inUse = _loadedIds.ContainsKey(id);       // DLL already loaded in this process
 
             if (wasInstalled) {
-                progress?.Report((65, "Removing old version…"));
+                progress?.Report((65, Loc.T("ExtProgRemovingOld")));
                 RemoveFiles(target, keepSettings: true);   // update: keep settings.json
                 TryDeleteDir(resTarget);                   // old XAML resources must not linger
             }
 
-            progress?.Report((75, "Copying files…"));
+            progress?.Report((75, Loc.T("ExtProgCopying")));
             Directory.CreateDirectory(target);
             foreach (var f in Directory.GetFiles(src, dllBase + ".*")) {
                 if (f.EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase)) continue;
                 File.Copy(f, Path.Combine(target, Path.GetFileName(f)), true);
             }
 
-            progress?.Report((90, "Copying resources…"));
+            progress?.Report((90, Loc.T("ExtProgCopyingRes")));
             string res = Path.Combine(src, dllBase);
             if (Directory.Exists(res) && CopyDir(res, resTarget, "runtimes"))
                 inUse = true;                              // a loaded dependency DLL was replaced: the old one stays loaded until restart
@@ -1462,19 +1462,19 @@ internal static class ExtensionManager {
                 }
             bool strayDlls = skipped.Count > 0;
             if (nativeCount > 0)   // one entry however many Windows platforms the package carries
-                skipped.Add(nativeCount == 1 ? "the runtimes folder (1 Windows native file)" : $"the runtimes folder ({nativeCount} Windows native files)");
+                skipped.Add(nativeCount == 1 ? Loc.T("ExtWarnRuntimesOne") : Loc.T("ExtWarnRuntimesMany", nativeCount));
             string? warning = null;
             if (skipped.Count > 0) {
-                warning = "Not installed: " + string.Join(", ", skipped.Take(4)) + (skipped.Count > 4 ? $" and {skipped.Count - 4} more" : "") + ".";
-                if (strayDlls) warning += " Extra DLLs belong in the resources folder.";
-                if (nativeCount > 0) warning += " Native libraries are not loaded yet; use a managed library or merge it into your assembly.";
+                warning = Loc.T("ExtWarnNotInstalled", string.Join(", ", skipped.Take(4)) + (skipped.Count > 4 ? " " + Loc.T("ExtWarnAndMore", skipped.Count - 4) : ""));
+                if (strayDlls) warning += " " + Loc.T("ExtWarnStrayDlls");
+                if (nativeCount > 0) warning += " " + Loc.T("ExtWarnNative");
             }
 
-            progress?.Report((100, "Done"));
+            progress?.Report((100, Loc.T("ExtProgDone")));
             string name = n["name"]?.GetValue<string>() ?? id;
-            string msg = inUse ? (wasInstalled ? $"{name} was updated. Restart AppGroup to apply it." : $"{name} was installed. Restart AppGroup to apply it.")
-                       : wasInstalled ? $"{name} was updated successfully."
-                       : $"{name} was installed successfully.";
+            string msg = inUse ? (wasInstalled ? Loc.T("ExtMsgUpdatedRestart", name) : Loc.T("ExtMsgInstalledRestart", name))
+                       : wasInstalled ? Loc.T("ExtMsgUpdated", name)
+                       : Loc.T("ExtMsgInstalled", name);
             if (inUse) _pendingRestart[id] = 0;   // the old DLL is still loaded; the new one applies after a restart
             return new ExtInstallResult(true, msg, inUse, Warning: warning);
         }

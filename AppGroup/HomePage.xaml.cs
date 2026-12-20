@@ -35,8 +35,16 @@ namespace AppGroup {
         // Window-close token still lives on the shell.
         private CancellationToken CloseToken => _owner?.CloseToken ?? CancellationToken.None;
 
+        private void UpdateGroupsCount() {
+            int count = GroupListView.Items.Count;
+            GroupsCount.Text = count > 1 ? Loc.T("HomeGroupsCount", count) : count == 1 ? Loc.T("HomeGroupCountOne") : "";
+        }
+
         public HomePage() {
             InitializeComponent();
+            Action refreshCount = () => DispatcherQueue.TryEnqueue(UpdateGroupsCount);   // the count text is built in code, so it follows language changes by hand
+            Loaded += (_, _) => { Loc.LanguageChanged -= refreshCount; Loc.LanguageChanged += refreshCount; };
+            Unloaded += (_, _) => Loc.LanguageChanged -= refreshCount;
             GroupItems = new ObservableCollection<GroupItem>();
             GroupListView.ItemsSource = GroupItems;
 
@@ -89,9 +97,7 @@ namespace AppGroup {
             string searchQuery = SearchTextBox.Text.ToLower();
             var filteredGroups = GroupItems.Where(g => g.GroupName.ToLower().Contains(searchQuery)).ToList();
             GroupListView.ItemsSource = filteredGroups.Count > 0 ? filteredGroups : GroupItems;
-            GroupsCount.Text = GroupListView.Items.Count > 1
-                ? GroupListView.Items.Count + " Groups"
-                : GroupListView.Items.Count == 1 ? "1 Group" : "";
+            UpdateGroupsCount();
         }
 
         public async Task UpdateGroupItemAsync(string jsonFilePath) {
@@ -205,9 +211,7 @@ namespace AppGroup {
                     foreach (var item in toRemove)
                         GroupItems.Remove(item);
 
-                    GroupsCount.Text = GroupListView.Items.Count > 1
-                        ? GroupListView.Items.Count + " Groups"
-                        : GroupListView.Items.Count == 1 ? "1 Group" : "";
+                    UpdateGroupsCount();
                     UpdateEmptyState();
                 });
             }
@@ -428,9 +432,7 @@ namespace AppGroup {
                         }
                     }
 
-                    GroupsCount.Text = GroupListView.Items.Count > 1
-                        ? GroupListView.Items.Count + " Groups"
-                        : GroupListView.Items.Count == 1 ? "1 Group" : "";
+                    UpdateGroupsCount();
                     UpdateEmptyState();
 
                     ExtensionManager.NotifyGroupsChanged();   // tray icons now come from the ShowOnTray extension
@@ -591,8 +593,8 @@ namespace AppGroup {
 
         private async void DeleteButton_Click(object sender, RoutedEventArgs e) {
             if (sender is MenuFlyoutItem menuItem && menuItem.DataContext is GroupItem selectedGroup) {
-                if (await CustomDialog.ConfirmAsync(XamlRoot, "Delete",
-                        $"Are you sure you want to delete the group \"{selectedGroup.GroupName}\"?", "Delete")) {
+                if (await CustomDialog.ConfirmAsync(XamlRoot, Loc.T("DialogDelete"),
+                        Loc.T("HomeDeleteGroupBody", selectedGroup.GroupName), Loc.T("DialogDelete"))) {
                     string filePath = JsonConfigHelper.GetDefaultConfigPath();
                     JsonConfigHelper.DeleteGroupFromJson(filePath, selectedGroup.GroupId);
                     ExtensionManager.NotifyGroupsChanged();   // removes the group's extension values and tray icon
@@ -659,7 +661,7 @@ namespace AppGroup {
                 if (previews.Count == 0) {
                     string picked = MultiFolderPicker.PickFolder(
                         _owner.Hwnd,
-                        "Select the TaskbarGroups config folder",
+                        Loc.T("TbgPickFolder"),
                         Directory.Exists(tbgRoot) ? tbgRoot : null);
                     if (picked == null) return;   // cancelled
 
@@ -669,8 +671,8 @@ namespace AppGroup {
                 }
 
                 if (previews.Count == 0) {
-                    await CustomDialog.ShowMessageAsync(XamlRoot, "Import from TaskbarGroups",
-                        "No valid TaskbarGroups groups found in that folder.");
+                    await CustomDialog.ShowMessageAsync(XamlRoot, Loc.T("TbgImportTitle"),
+                        Loc.T("TbgNoGroups"));
                     return;
                 }
 
@@ -682,7 +684,7 @@ namespace AppGroup {
            PathIcons = p.PathIcons,
            AdditionalIconsCount = p.AdditionalIconsCount
        }).ToList(),
-       "Import from TaskbarGroups");
+       Loc.T("TbgImportTitle"));
                 await importDialog.ShowAsync(XamlRoot);
                 if (!importDialog.ImportConfirmed) return;
                 var names = importDialog.GetSelectedNames();
@@ -691,21 +693,21 @@ namespace AppGroup {
 
                 var duplicates = TbgImporter.FindDuplicates(selected);
                 if (duplicates.Any()) {
-                    var msg = "The following groups already exist and will be overwritten:\n\n"
+                    var msg = Loc.T("BackupOverwriteIntro") + "\n\n"
                               + string.Join("\n", duplicates.Select(n => $"- {n}"))
-                              + "\n\nDo you want to continue?";
-                    if (!await CustomDialog.ConfirmAsync(XamlRoot, "Groups Will Be Overwritten", msg, "Continue")) return;
+                              + "\n\n" + Loc.T("BackupContinueQuestion");
+                    if (!await CustomDialog.ConfirmAsync(XamlRoot, Loc.T("BackupOverwriteTitle"), msg, Loc.T("DialogContinue"))) return;
                 }
 
                 int count = await TbgImporter.ImportSelectedAsync(selected);
                 await LoadGroupsAsync();
 
-                await CustomDialog.ShowAsync(XamlRoot, "Import Complete",
-                    CustomDialog.Hero("\uE73E", "success", $"Imported {count} group{(count == 1 ? "" : "s")}", "from TaskbarGroups"),
-                    null, "OK", card: false, width: 450);
+                await CustomDialog.ShowAsync(XamlRoot, Loc.T("TbgImportComplete"),
+                    CustomDialog.Hero("\uE73E", "success", count == 1 ? Loc.T("TbgImportedOne") : Loc.T("TbgImportedMany", count), Loc.T("TbgFromTbg")),
+                    null, Loc.T("DialogOK"), card: false, width: 450);
             }
             catch (Exception ex) {
-                await CustomDialog.ShowMessageAsync(XamlRoot, "Import Failed", $"Error: {ex.Message}");
+                await CustomDialog.ShowMessageAsync(XamlRoot, Loc.T("BackupImportFailedTitle"), Loc.T("TbgImportError", ex.Message));
             }
         }
 

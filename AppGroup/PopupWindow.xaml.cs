@@ -243,6 +243,7 @@ namespace AppGroup {
         private static DateTime _lastClickAt = DateTime.MinValue;
         public PopupWindow(string groupFilter = null) {
             InitializeComponent();
+            Loc.FollowDirection(MainGrid);
 
             if (_mouseHookHandle == IntPtr.Zero) {
                 _mouseHookProc = MouseHookCallback;
@@ -1196,7 +1197,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
                 if (!_anyGroupDisplayed) {
                     GridPanel.Children.Add(new TextBlock {
-                        Text = $"No group found matching '{_groupFilter}'",
+                        Text = Loc.T("PopupNoGroupMatch", _groupFilter),
                         Margin = new Thickness(10),
                         TextWrapping = TextWrapping.Wrap,
                         HorizontalAlignment = HorizontalAlignment.Center,
@@ -1849,7 +1850,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Error in GridView_DragItemsCompleted: {ex.Message}");
-                ShowErrorDialog($"Failed to save new item order: {ex.Message}");
+                ShowErrorDialog(Loc.T("PopupSaveOrderFailed", ex.Message));
             }
         }
 
@@ -2509,7 +2510,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             }
             catch (Exception ex) {
                 Debug.WriteLine($"SaveNestedOrderAsync: {ex.Message}");
-                ShowErrorDialog($"Failed to save new item order: {ex.Message}");
+                ShowErrorDialog(Loc.T("PopupSaveOrderFailed", ex.Message));
             }
         }
         private void GridView_ItemClick(object sender, ItemClickEventArgs e) {
@@ -2908,7 +2909,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Failed to launch {path}: {ex.Message}");
-                ShowErrorDialog($"Failed to launch {path}: {ex.Message}");
+                ShowErrorDialog(Loc.T("PopupLaunchFailed", path, ex.Message));
             }
         }
 
@@ -2933,7 +2934,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
         //    }
         //    catch (Exception ex) {
         //        Debug.WriteLine($"Failed to run as admin {path}: {ex.Message}");
-        //        ShowErrorDialog($"Failed to run as admin {path}: {ex.Message}");
+        //        ShowErrorDialog(Loc.T("PopupRunAdminFailed", path, ex.Message));
         //    }
         //}
         private void TryRunAsAdmin(string path, string args) {
@@ -2953,7 +2954,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Failed to run as admin {path}: {ex.Message}");
-                ShowErrorDialog($"Failed to run as admin {path}: {ex.Message}");
+                ShowErrorDialog(Loc.T("PopupRunAdminFailed", path, ex.Message));
             }
         }
         private void OpenFileLocation(string path) {
@@ -2966,7 +2967,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Failed to open file location {path}: {ex.Message}");
-                ShowErrorDialog($"Failed to open file location {path}: {ex.Message}");
+                ShowErrorDialog(Loc.T("PopupOpenLocationFailed", path, ex.Message));
             }
         }
 

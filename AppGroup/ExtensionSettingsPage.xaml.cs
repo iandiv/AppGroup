@@ -62,7 +62,7 @@ namespace AppGroup {
             bool hasSite = ExtensionDialogs.TryWebsite(_ext.Website, out var uri);
 
             // The author's name is the link. With no author but a website, the host is shown as the link.
-            string label = hasAuthor ? _ext.Author : hasSite ? uri.Host : "Author not stated";
+            string label = hasAuthor ? _ext.Author : hasSite ? uri.Host : Loc.T("ExtAuthorNotStated");
 
             AuthorText.Inlines.Clear();
             if (hasSite) {
@@ -74,8 +74,8 @@ namespace AppGroup {
 
             AuthorText.Opacity = hasAuthor || hasSite ? 1 : 0.6;
             ToolTipService.SetToolTip(AuthorText, hasSite
-                ? $"{uri.Host} · author and website are stated by the package, not verified"
-                : "Stated by the package, not verified");
+                ? Loc.T("ExtAuthorTipSite", uri.Host)
+                : Loc.T("ExtAuthorTip"));
 
             BuildVersionLink();
             DescText.Text = _ext.Description;
@@ -100,7 +100,7 @@ namespace AppGroup {
             string tag = $"agx-{Uri.EscapeDataString(_ext.Id)}-v{Uri.EscapeDataString(version)}";
             if (Uri.TryCreate($"https://github.com/{_ext.Repo}/releases/tag/{tag}", UriKind.Absolute, out var url)) {
                 VersionLink.NavigateUri = url;
-                ToolTipService.SetToolTip(VersionLink, "View this release on GitHub");   // no underline or color change: the tooltip is the hint
+                ToolTipService.SetToolTip(VersionLink, Loc.T("ExtViewRelease"));   // no underline or color change: the tooltip is the hint
             }
             else VersionLink.NavigateUri = null;
         }
@@ -110,7 +110,7 @@ namespace AppGroup {
             BadgesHost.Children.Clear();
             if (!_ext.Enabled && ExtensionManager.IsFaulted(_ext.Id))
                 BadgesHost.Children.Add(new TextBlock {
-                    Text = "Disabled after errors",
+                    Text = Loc.T("ExtDisabledAfterErrors"),
                     FontSize = 12,
                     Opacity = 0.7,
                     Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
@@ -118,13 +118,13 @@ namespace AppGroup {
                 });
             if (ExtensionManager.IsPendingRestart(_ext.Id))
                 BadgesHost.Children.Add(new TextBlock {
-                    Text = "Restart required",
+                    Text = Loc.T("ExtRestartRequired"),
                     FontSize = 12,
                     Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"],
                     VerticalAlignment = VerticalAlignment.Center
                 });
             if (ExtensionUpdateChecker.TryGet(_ext.Id, out var upd)) {
-                var badge = ExtensionsPage.NewUpdateBadge($"v{upd.Latest} available");
+                var badge = ExtensionsPage.NewUpdateBadge(Loc.T("ExtVersionAvailable", upd.Latest));
                 badge.VerticalAlignment = VerticalAlignment.Center;
                 BadgesHost.Children.Add(badge);
             }
@@ -142,7 +142,7 @@ namespace AppGroup {
             if (ExtensionsPage._downloads.TryGetValue(upd.Id, out int percent))
                 UpdateHost.Content = ExtensionsPage.BuildDownloadProgress(upd.Id, percent);
             else {
-                var button = new Button { Content = "Update", VerticalAlignment = VerticalAlignment.Center };
+                var button = new Button { Content = Loc.T("ExtUpdate"), VerticalAlignment = VerticalAlignment.Center };
                 button.Click += async (_, _) => await UpdateAsync(upd);
                 UpdateHost.Content = button;
             }
@@ -200,8 +200,8 @@ namespace AppGroup {
                 if (XamlRoot == null) return;   // the page was left while downloading
 
                 if (path == null) {
-                    await CustomDialog.ShowAsync(this.XamlRoot, "Update failed",
-                        CustomDialog.Hero("\uE783", "critical", error ?? "Could not download the update."),
+                    await CustomDialog.ShowAsync(this.XamlRoot, Loc.T("ExtUpdateFailed"),
+                        CustomDialog.Hero("\uE783", "critical", error ?? Loc.T("ExtCouldNotDownload")),
                         null, "OK", card: false);
                     return;
                 }
@@ -371,7 +371,7 @@ namespace AppGroup {
                     Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                ToolTipService.SetToolTip(reset, $"Restore default ({DescribeDefault(d)})");
+                ToolTipService.SetToolTip(reset, Loc.T("ExtRestoreDefault", DescribeDefault(d)));
                 reset.Click += (_, _) => {
                     ExtensionManager.SetValue(_ext.Id, d.Key, ExtensionManager.DefaultOf(d));
                     Build();   // redraw so the control shows the default (also re-evaluates every row's enabled state)
@@ -396,7 +396,7 @@ namespace AppGroup {
         }
         private static string DescribeDefault(ExtensionSetting d) => ExtensionManager.DefaultOf(d) switch {
             int i => $"{i} {d.Unit}".Trim(),
-            string { Length: 0 } => "empty",
+            string { Length: 0 } => Loc.T("ExtEmptyValue"),
             var v => v.ToString()!
         };
         private FrameworkElement BuildToggle(ExtensionSetting d) {
@@ -500,9 +500,9 @@ namespace AppGroup {
             await ExtensionDialogs.ConfirmUninstallAsync(this.XamlRoot, ext, async p => {
                 removed = await ExtensionManager.UninstallAsync(ext.Id, p);
                 return removed
-                    ? new CustomDialog.DialogOutcome("Extension removed", $"{ext.Name} was removed.")
-                    : new CustomDialog.DialogOutcome("Could not remove all files",
-                          $"Close AppGroup and delete the Extension\\{ext.Id} folder manually.",
+                    ? new CustomDialog.DialogOutcome(Loc.T("ExtRemovedTitle"), Loc.T("ExtRemovedBody", ext.Name))
+                    : new CustomDialog.DialogOutcome(Loc.T("ExtRemoveFailedTitle"),
+                          Loc.T("ExtRemoveFailedBody", ext.Id),
                           "\uE7BA", "caution");
             });
 

@@ -48,12 +48,12 @@
             </NavigationView.Resources>-->
 
             <NavigationView.MenuItems>
-                <NavigationViewItem Content="Home" Tag="home">
+                <NavigationViewItem local:Loc.Uid="NavHome" Tag="home">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE80F;"/>
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Extensions" Tag="extensions">
+                <NavigationViewItem local:Loc.Uid="NavExtensions" Tag="extensions">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xEA86;"/>
                     </NavigationViewItem.Icon>
@@ -63,7 +63,7 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.FooterMenuItems>
-                <NavigationViewItem Content="About" Tag="about">
+                <NavigationViewItem local:Loc.Uid="NavAbout" Tag="about">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE946;"/>
                     </NavigationViewItem.Icon>
@@ -76,7 +76,7 @@
 
             <!-- Breadcrumb (fixed) + page frame (animated) -->
             <!-- Safe-mode bar + breadcrumb (fixed) + page frame (animated) -->
-            <Grid Margin="-7,25,-7,0">
+            <Grid x:Name="ShellContent" Margin="-7,25,-7,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>

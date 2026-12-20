@@ -37,15 +37,15 @@
                             <Button Click="CoffeeButton_Click" HorizontalAlignment="Left" Background="Transparent"   BorderThickness="0">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <Image Source="{ThemeResource CoffeeIcon}" Width="13" Height="13"/>
-                                    <TextBlock Text="Support" FontSize="11" VerticalAlignment="Center"/>
+                                    <TextBlock local:Loc.Uid="HomeSupport" FontSize="11" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
                     </StackPanel>
-                    <Grid Grid.Column="1" Width="220" VerticalAlignment="Top">
+                    <Grid Grid.Column="1" MinWidth="220" VerticalAlignment="Top">
 
 
-                        <TextBox Grid.Column="0"   x:Name="SearchTextBox" Height="35" VerticalContentAlignment="Center" HorizontalAlignment="Stretch" PlaceholderText="Search groups..." Padding="40,7,0,0" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" TextChanged="SearchTextBox_TextChanged" VerticalAlignment="Center"/>
+                        <TextBox local:Loc.Uid="HomeSearchTextBox" Grid.Column="0"   x:Name="SearchTextBox" Height="35" VerticalContentAlignment="Center" HorizontalAlignment="Stretch" Padding="40,7,0,0" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" TextChanged="SearchTextBox_TextChanged" VerticalAlignment="Center"/>
                         <FontIcon Glyph="&#xe71e;" FontSize="16" Margin="10,0,0,0"  HorizontalAlignment="Left" />
 
                     </Grid>
@@ -96,14 +96,14 @@
 
                             <Button.Flyout>
                                 <MenuFlyout x:Name="MoreMenu">
-                                    <MenuFlyoutSubItem x:Name="ImportMenuItem" Text="Import" Icon="Download">
+                                    <MenuFlyoutSubItem local:Loc.Uid="HomeImportMenuItem" x:Name="ImportMenuItem" Icon="Download">
                                         <MenuFlyoutItem Text=".agz" Icon="Document" Click="ImportBackupButton_Click"/>
                                         <MenuFlyoutItem Text="TaskbarGroups" Icon="Folder" Click="ImportTbgButton_Click"/>
                                     </MenuFlyoutSubItem>
                                     <MenuFlyoutSeparator/>
-                                    <MenuFlyoutItem x:Name="ExportMenuItem" Text="Export" Icon="Upload" Click="ExportBackupButton_Click"/>
+                                    <MenuFlyoutItem local:Loc.Uid="HomeExportMenuItem" x:Name="ExportMenuItem" Icon="Upload" Click="ExportBackupButton_Click"/>
                                     <MenuFlyoutSeparator/>
-                                    <MenuFlyoutItem x:Name="ForceUpdateMenuItem" Text="Force Taskbar Update" Icon="Sync" Click="ForceTaskbarUpdate_Click"/>
+                                    <MenuFlyoutItem local:Loc.Uid="HomeForceUpdateMenuItem" x:Name="ForceUpdateMenuItem" Icon="Sync" Click="ForceTaskbarUpdate_Click"/>
                                 </MenuFlyout>
                             </Button.Flyout>
 
@@ -195,12 +195,12 @@
                                         <FontIcon Glyph="&#xe712;"  FontSize="15"   />
                                         <Button.Flyout>
                                             <MenuFlyout>
-                                                <MenuFlyoutItem Text="Open File Location"  Icon="Folder"  Click="OpenLocationButton_Click"   />
+                                                <MenuFlyoutItem local:Loc.Uid="HomeOpenFileLocation"  Icon="Folder"  Click="OpenLocationButton_Click"   />
 
 
-                                                <MenuFlyoutItem Text="Duplicate" Icon="Copy" Click="DuplicateButton_Click"/>
+                                                <MenuFlyoutItem local:Loc.Uid="HomeDuplicate" Icon="Copy" Click="DuplicateButton_Click"/>
 
-                                                <MenuFlyoutItem Text="Delete"  Icon="Delete"  Click="DeleteButton_Click"/>
+                                                <MenuFlyoutItem local:Loc.Uid="HomeDelete"  Icon="Delete"  Click="DeleteButton_Click"/>
 
 
 
@@ -218,23 +218,23 @@
             <Grid VerticalAlignment="Stretch" Grid.Row="2" x:Name="EmptyView" Visibility="Visible" Margin="0,0,0,50">
                 <StackPanel Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Center">
                     <Image Source="/AppGroup.png" Height="70"  Margin="0,0,0,8"/>
-                    <TextBlock Text="No groups yet" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Group your apps, folders and shortcuts into one taskbar icon"
+                    <TextBlock local:Loc.Uid="HomeNoGroupsYet" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    <TextBlock local:Loc.Uid="HomeGroupYourAppsFolders"
                        FontSize="13" Opacity="0.7" TextAlignment="Center"
                        TextWrapping="Wrap" MaxWidth="300" HorizontalAlignment="Center"/>
                     <Button Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center"
             Margin="0,14,0,0" Click="AddGroup">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xe710;" FontSize="14"/>
-                            <TextBlock Text="Create group"/>
+                            <TextBlock local:Loc.Uid="HomeCreateGroup"/>
                         </StackPanel>
                     </Button>
                
-                    <Button Content="Import"   Style="{StaticResource TextBlockButtonStyle}"
+                    <Button local:Loc.Uid="HomeImport"   Style="{StaticResource TextBlockButtonStyle}"
             HorizontalAlignment="Center" FontSize="12">
                         <Button.Flyout>
                             <MenuFlyout Placement="Bottom">
-                                <MenuFlyoutItem Text=".agz backup" Icon="Document" Click="ImportBackupButton_Click"/>
+                                <MenuFlyoutItem local:Loc.Uid="HomeAgzBackup" Icon="Document" Click="ImportBackupButton_Click"/>
                                 <MenuFlyoutItem Text="TaskbarGroups" Icon="Folder" Click="ImportTbgButton_Click"/>
                             </MenuFlyout>
                         </Button.Flyout>

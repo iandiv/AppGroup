@@ -152,7 +152,7 @@ namespace AppGroup {
             if (onConfirm != null) {
                 bar = new ProgressBar { Minimum = 0, Maximum = 100 };
                 status = new TextBlock {
-                    Text = "Preparing…",
+                    Text = Loc.T("DialogPreparing"),
                     FontSize = 12,
                     Opacity = 0.7,
                     HorizontalAlignment = HorizontalAlignment.Center
@@ -199,7 +199,7 @@ namespace AppGroup {
                 consent.Unchecked += (_, _) => confirm.IsEnabled = false;
             }
 
-            var dialog = new ContentDialog { XamlRoot = xamlRoot, RequestedTheme = theme, Content = root, MinHeight = 0 };
+            var dialog = new ContentDialog { XamlRoot = xamlRoot, RequestedTheme = theme, Content = root, MinHeight = 0, FlowDirection = Loc.Direction };
             dialog.Resources["ContentDialogPadding"] = new Thickness(0, 0, 0, -5);
             dialog.Resources["ContentDialogMaxWidth"] = Math.Max(548.0, Math.Max(width, maxWidth));   // ContentDialog caps its width at 548 by default
             dialog.Resources["ContentDialogMinHeight"] = 0.0;   // default is ~184px; short dialogs were centered inside it
@@ -225,7 +225,7 @@ namespace AppGroup {
 
                 DialogOutcome outcome;
                 try { outcome = await onConfirm(progress); }
-                catch (Exception ex) { outcome = new DialogOutcome("Something went wrong", ex.Message, "\uE783", "critical"); }
+                catch (Exception ex) { outcome = new DialogOutcome(Loc.T("DialogSomethingWentWrong"), ex.Message, "\uE783", "critical"); }
                 busy = false;
 
                 if (outcome == null) { dialog.Hide(); return; }
@@ -238,13 +238,13 @@ namespace AppGroup {
                 close.IsEnabled = true;
                 if (outcome.ActionText != null) {
                     pendingAction = outcome.OnAction;
-                    cancel.Content = "Later";
+                    cancel.Content = Loc.T("DialogLater");
                     cancel.Visibility = Visibility.Visible;
                     confirm.Content = outcome.ActionText;
                 }
                 else {
                     cancel.Visibility = Visibility.Collapsed;
-                    confirm.Content = "OK";
+                    confirm.Content = Loc.T("DialogOK");
                 }
                 buttons.Visibility = Visibility.Visible;
             };
@@ -263,12 +263,12 @@ namespace AppGroup {
         }
         // OK-only message. Long text scrolls.
         public static async Task ShowMessageAsync(XamlRoot xamlRoot, string title, string message, double width = 450) =>
-            await ShowAsync(xamlRoot, title, MessageBody(message), null, "OK", card: false, width: width);
+            await ShowAsync(xamlRoot, title, MessageBody(message), null, Loc.T("DialogOK"), card: false, width: width);
 
         // Cancel / confirm question. True only when confirm is clicked.
         public static Task<bool> ConfirmAsync(XamlRoot xamlRoot, string title, string message,
-                                              string confirmText, string cancelText = "Cancel", double width = 450) =>
-            ShowAsync(xamlRoot, title, MessageBody(message), cancelText, confirmText, card: false, width: width);
+                                              string confirmText, string cancelText = null, double width = 450) =>
+            ShowAsync(xamlRoot, title, MessageBody(message), cancelText ?? Loc.T("DialogCancel"), confirmText, card: false, width: width);
 
         private static UIElement MessageBody(string message) => new ScrollViewer {
             MaxHeight = 320,
@@ -310,7 +310,7 @@ namespace AppGroup {
             host.Padding = new Thickness(5, 0, 5, 0);
             host.Child = new ProgressBar { IsIndeterminate = true };
 
-            var dialog = new ContentDialog { XamlRoot = xamlRoot, RequestedTheme = theme, Content = root, MinHeight = 0 };
+            var dialog = new ContentDialog { XamlRoot = xamlRoot, RequestedTheme = theme, Content = root, MinHeight = 0, FlowDirection = Loc.Direction };
             dialog.Resources["ContentDialogPadding"] = new Thickness(0, 0, 0, -5);
             dialog.Resources["ContentDialogMaxWidth"] = 548.0;
             dialog.Resources["ContentDialogMinHeight"] = 0.0;

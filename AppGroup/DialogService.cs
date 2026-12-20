@@ -63,13 +63,13 @@ namespace AppGroup {
             var ui = _ui;
             if (ui == null) return;
             ui.TryEnqueue(async () => {
-                try { await ShowInWindowAsync(title, CustomDialog.Hero(glyph, tone, headline, subtitle), null, "OK"); }
+                try { await ShowInWindowAsync(title, CustomDialog.Hero(glyph, tone, headline, subtitle), null, Loc.T("DialogOK")); }
                 catch (Exception ex) { Debug.WriteLine($"Notice failed: {ex.Message}"); }
             });
         }
 
         // The headline always names the app (this window can open on its own, so it must say who it is from).
         public static void ShowError(string message) =>
-            ShowNotice("Error", message.StartsWith("AppGroup") ? message : "AppGroup: " + message, null, "critical", "\uE783");
+            ShowNotice(Loc.T("DialogError"), message.StartsWith("AppGroup") ? message : "AppGroup: " + message, null, "critical", "\uE783");
     }
 }

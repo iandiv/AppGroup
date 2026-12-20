@@ -199,6 +199,7 @@ Made a video about AppGroup? [Open an issue or discussion](https://github.com/ia
 - Icon cache for faster loading; taskbar icons refresh when group icons change
 - In-app updater for AppGroup, separate from the extension updater (see [Updating](#updating))
 - Fault protection: AppGroup disables failing extensions and falls back to Safe mode after an unexpected exit
+- **Languages:** English, Simplified and Traditional Chinese, Spanish, Brazilian Portuguese, French, and German. Choose one in Settings, or use the system language; it applies without a restart. Most translations are marked beta until a native speaker reviews them.
 
 ## AGX extensions
 
@@ -550,6 +551,7 @@ The source code is public, and VirusTotal reports are linked for the v2.0.0 rele
 
 - **Bug or feature request:** [GitHub Issues](https://github.com/iandiv/AppGroup/issues)
 - **Questions and discussion:** [GitHub Discussions](https://github.com/iandiv/AppGroup/discussions)
+- **Translate AppGroup:** each language is one JSON file, no code needed. See [CONTRIBUTING-translations.md](https://github.com/iandiv/AppGroup/blob/master/CONTRIBUTING-translations.md).
 - **What changed in each version:** [Release notes](https://github.com/iandiv/AppGroup/releases)
 - **Support development:** [Donate on Ko-fi](https://ko-fi.com/iandiv/tip). Starring the repo also helps others find it. ⭐
 

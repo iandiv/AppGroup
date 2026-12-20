@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Page x:Class="AppGroup.AboutPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AppGroup">
 
     <Page.Resources>
         <Style x:Key="SettingsCardStyle" TargetType="Border">
@@ -68,11 +69,11 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,20,0">
-                            <TextBlock Text="Check for updates on startup"
+                            <TextBlock local:Loc.Uid="AboutCheckForUpdatesOn"
                        FontWeight="SemiBold"
                        FontSize="14"
                        TextWrapping="Wrap"/>
-                            <TextBlock Text="Look for a new version each time AppGroup starts"
+                            <TextBlock local:Loc.Uid="AboutLookForANew"
                        FontSize="12"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        Margin="0,2,0,0"

@@ -27,6 +27,9 @@ namespace AppGroup {
                 return;
             }
 
+            // Language for this process (popups and jump-list helpers are separate processes, each picks it at start)
+            Loc.Init(SettingsHelper.ReadSavedLanguage());
+
             // Helper launch (SyncGroupJumpLists), started through a group's .lnk so it gets that group's jump list.
             // cmdArgs[1] is the group name from the shortcut, so the normal rebuild applies. No popup is opened.
             if (cmdArgs.Contains("--sync-jumplist")) {
@@ -196,7 +199,7 @@ namespace AppGroup {
                         var launchAllItem = CreateLaunchAllJumpListItem();
 
                         jumpList.Items.Add(jumpListItem);
-                        jumpList.Items.Add(JumpListItem.CreateWithArguments("--open-main", "Open AppGroup"));
+                        jumpList.Items.Add(JumpListItem.CreateWithArguments("--open-main", Loc.T("JumpOpenAppGroup")));
                         if (launchAllEnabled) jumpList.Items.Add(launchAllItem);
                     }
                     else if (command == "LaunchAll") {
@@ -214,7 +217,7 @@ namespace AppGroup {
                             var launchAllItem = CreateLaunchAllJumpListItem();
 
                             jumpList.Items.Add(jumpListItem);
-                            jumpList.Items.Add(JumpListItem.CreateWithArguments("--open-main", "Open AppGroup"));
+                            jumpList.Items.Add(JumpListItem.CreateWithArguments("--open-main", Loc.T("JumpOpenAppGroup")));
                             if (launchAllEnabled) jumpList.Items.Add(launchAllItem);
 
                             System.Diagnostics.Debug.WriteLine($"Jump list items created for group '{command}'");
@@ -251,7 +254,7 @@ namespace AppGroup {
                     if (command == "EditGroupWindow") {
                         int groupId = ExtractIdFromCommandLine(cmdArgs);
                         SaveGroupIdToFile(groupId.ToString());
-                        var taskItem = JumpListItem.CreateWithArguments("EditGroupWindow --id=" + groupId, "Edit this Group");
+                        var taskItem = JumpListItem.CreateWithArguments("EditGroupWindow --id=" + groupId, Loc.T("JumpEditGroup"));
                         System.Diagnostics.Debug.WriteLine($"Created EditGroupWindow jump list item with ID: {groupId}");
                         return taskItem;
                     }
@@ -261,7 +264,7 @@ namespace AppGroup {
                             int groupId = JsonConfigHelper.FindKeyByGroupName(command);
                             SaveGroupIdToFile(groupId.ToString());
 
-                            var taskItem = JumpListItem.CreateWithArguments("EditGroupWindow --id=" + groupId, "Edit this Group");
+                            var taskItem = JumpListItem.CreateWithArguments("EditGroupWindow --id=" + groupId, Loc.T("JumpEditGroup"));
                             System.Diagnostics.Debug.WriteLine($"Created jump list item for group '{command}' with ID: {groupId}");
                             return taskItem;
                         }
@@ -273,11 +276,11 @@ namespace AppGroup {
 
                 // Fallback
                 System.Diagnostics.Debug.WriteLine("Using fallback jump list item");
-                return JumpListItem.CreateWithArguments("EditGroupWindow --id=0", "Edit Group");
+                return JumpListItem.CreateWithArguments("EditGroupWindow --id=0", Loc.T("JumpEditGroupFallback"));
             }
             catch (Exception ex) {
                 System.Diagnostics.Debug.WriteLine($"Failed to create edit jump list item: {ex.Message}");
-                return JumpListItem.CreateWithArguments("EditGroupWindow --id=0", "Edit Group");
+                return JumpListItem.CreateWithArguments("EditGroupWindow --id=0", Loc.T("JumpEditGroupFallback"));
             }
         }
 
@@ -291,14 +294,14 @@ namespace AppGroup {
 
                     if (command == "EditGroupWindow") {
                         int groupId = ExtractIdFromCommandLine(cmdArgs);
-                        var taskItem = JumpListItem.CreateWithArguments($"LaunchAll --groupId={groupId}", "Launch All");
+                        var taskItem = JumpListItem.CreateWithArguments($"LaunchAll --groupId={groupId}", Loc.T("JumpLaunchAll"));
                         System.Diagnostics.Debug.WriteLine($"Created LaunchAll item for EditGroupWindow with ID: {groupId}");
                         return taskItem;
                     }
                     else if (command != "LaunchAll") {
                         // This is a group name like "CH"
                         string groupName = command;
-                        var taskItem = JumpListItem.CreateWithArguments($"LaunchAll --groupName=\"{groupName}\"", "Launch All");
+                        var taskItem = JumpListItem.CreateWithArguments($"LaunchAll --groupName=\"{groupName}\"", Loc.T("JumpLaunchAll"));
                         System.Diagnostics.Debug.WriteLine($"Created LaunchAll item for group: '{groupName}'");
                         return taskItem;
                     }
@@ -306,11 +309,11 @@ namespace AppGroup {
 
                 // Fallback
                 System.Diagnostics.Debug.WriteLine("Using fallback LaunchAll item");
-                return JumpListItem.CreateWithArguments("LaunchAll", "Launch All");
+                return JumpListItem.CreateWithArguments("LaunchAll", Loc.T("JumpLaunchAll"));
             }
             catch (Exception ex) {
                 System.Diagnostics.Debug.WriteLine($"Failed to create launch all jump list item: {ex.Message}");
-                return JumpListItem.CreateWithArguments("LaunchAll", "Launch All");
+                return JumpListItem.CreateWithArguments("LaunchAll", Loc.T("JumpLaunchAll"));
             }
         }
 

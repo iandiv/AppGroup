@@ -31,10 +31,21 @@ namespace AppGroup {
         private static readonly System.Threading.SemaphoreSlim _wallpaperLock = new(1, 1);
         private ElementTheme? _previewThemeOverride;   // null = follow the popup theme setting
 
+        private static string TagOf(ComboBox box, string fallback = null) =>
+            (box.SelectedItem as ComboBoxItem)?.Tag as string ?? fallback;
+
+        private static void SelectByTag(ComboBox box, string tag) {
+            var item = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as string) == tag);
+            if (item != null) box.SelectedItem = item;
+        }
+
+        private static string ItemCountText(int n) =>
+            n > 1 ? Loc.T("EditDlgItemsCount", n) : n == 1 ? Loc.T("EditDlgItemCountOne") : "";
+
         private void SelectIconSize(string name) {
             IconSizeComboBox.SelectedItem =
-                IconSizeComboBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Content?.ToString() == name)
-                ?? IconSizeComboBox.Items.OfType<ComboBoxItem>().First(i => i.Content?.ToString() == "Normal");
+                IconSizeComboBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as string) == name)
+                ?? IconSizeComboBox.Items.OfType<ComboBoxItem>().First(i => (i.Tag as string) == "Normal");
         }
 
         // Auto -> Light -> Dark -> Auto. Lets you see the popup in both modes regardless of your settings.
@@ -45,7 +56,7 @@ namespace AppGroup {
                 _ => (ElementTheme?)null
             };
             PreviewThemeIcon.Glyph = _previewThemeOverride switch { ElementTheme.Light => "\uE706", ElementTheme.Dark => "\uE708", _ => "\uE790" };
-            ToolTipService.SetToolTip(PreviewThemeButton, $"Preview theme: {(_previewThemeOverride?.ToString() ?? "Auto")}");
+            ToolTipService.SetToolTip(PreviewThemeButton, Loc.T("EditDlgPreviewTheme", _previewThemeOverride switch { ElementTheme.Light => Loc.T("EditDlgThemeLight"), ElementTheme.Dark => Loc.T("EditDlgThemeDark"), _ => Loc.T("EditDlgThemeAuto") }));
             UpdateCustomizePreview();
         }
 
@@ -232,13 +243,13 @@ namespace AppGroup {
 
             // Same rules as save + PopupWindow.ApplyGroupLayout
             bool header = GroupHeader.IsEnabled && GroupHeader.IsOn;
-            bool card = header && (LayoutComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() == "Card";
-            bool headerTop = ((HeaderPositionComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Top") == "Top";
+            bool card = header && TagOf(LayoutComboBox) == "Card";
+            bool headerTop = TagOf(HeaderPositionComboBox, "Top") == "Top";
             int cols = int.TryParse(GroupColComboBox.SelectedItem?.ToString(), out int c) && c > 0 ? c : 1;
             bool showLabels = ShowLabels.IsOn;
             int labelSize = int.TryParse(LabelSizeComboBox.SelectedItem?.ToString(), out int ls) ? ls : DEFAULT_LABEL_SIZE;
-            bool horizontal = showLabels && (LabelPositionComboBox.SelectedItem?.ToString() ?? DEFAULT_LABEL_POSITION) == "Right";
-            var m = IconMetrics.For((IconSizeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString());
+            bool horizontal = showLabels && TagOf(LabelPositionComboBox, DEFAULT_LABEL_POSITION) == "Right";
+            var m = IconMetrics.For(TagOf(IconSizeComboBox));
 
             ApplyPreviewBackground(out bool isDark);
 
@@ -249,7 +260,7 @@ namespace AppGroup {
          : f.Tooltip,
          Icon: f.Icon)).ToList();
             if (items.Count == 0)
-                items = Enumerable.Range(1, Math.Max(cols, 4)).Select(i => ($"App {i}", (string)null)).ToList();
+                items = Enumerable.Range(1, Math.Max(cols, 4)).Select(i => (Loc.T("EditDlgPreviewApp", i), (string)null)).ToList();
 
             // ── window size: PopupWindow.LoadGroup math, in DIPs ──
             int bw = horizontal ? m.WidthH : showLabels ? m.ButtonLabel : m.Button;
@@ -273,7 +284,7 @@ namespace AppGroup {
 
             // ── layout: PopupWindow.ApplyGroupLayout / CreateDynamicContent ──
             PreviewHeader.Visibility = header ? Visibility.Visible : Visibility.Collapsed;
-            PreviewHeaderText.Text = string.IsNullOrWhiteSpace(GroupNameTextBox.Text) ? "Group name" : GroupNameTextBox.Text.Trim();
+            PreviewHeaderText.Text = string.IsNullOrWhiteSpace(GroupNameTextBox.Text) ? Loc.T("EditDlgGroupName") : GroupNameTextBox.Text.Trim();
             PreviewHeaderEdit.Padding = new Thickness(card ? 10 : 7);
             PreviewHeaderEdit.Opacity = ShowEditButtonSwitch.IsOn ? 1 : 0;   // hidden, not collapsed: same as the popup, the header keeps its height
             PreviewHeader.Margin = headerTop

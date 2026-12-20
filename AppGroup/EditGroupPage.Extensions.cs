@@ -241,7 +241,7 @@ namespace AppGroup {
             Detach(CustomizeBody);   // from the dialog of the last open
             _prevCustomizeTab = -1;
 
-            var groupTab = new SelectorBarItem { Text = "Group", IsSelected = true };
+            var groupTab = new SelectorBarItem { Text = Loc.T("EditDlgTabGroup"), IsSelected = true };
             var bar = new SelectorBar { Margin = new Thickness(0, -20, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
             bar.Items.Add(groupTab);
             var tabOf = new Dictionary<SelectorBarItem, ExtTab>();

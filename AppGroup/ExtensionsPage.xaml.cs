@@ -64,7 +64,7 @@ namespace AppGroup {
         // ───────────── install ─────────────
 
         private async void Install_Click(object sender, RoutedEventArgs e) {
-            if (_owner == null) { await ShowMessage("Install failed", "Window handle is not available.", "\uE783", "critical"); return; }
+            if (_owner == null) { await ShowMessage(Loc.T("ExtInstallFailed"), Loc.T("ExtNoWindowHandle"), "\uE783", "critical"); return; }
 
             var picker = new FileOpenPicker();
             picker.FileTypeFilter.Add(".agx");
@@ -95,13 +95,13 @@ namespace AppGroup {
             string description = string.IsNullOrEmpty(r.Warning) ? null : r.Warning;
             return r.Success
                 ? new CustomDialog.DialogOutcome(
-                    r.RestartRequired ? "Extension updated" : "Extension installed", r.Message,
+                    r.RestartRequired ? Loc.T("ExtUpdatedTitle") : Loc.T("ExtInstalledTitle"), r.Message,
                     ImagePath: ext?.IconPath,
                     IconGlyph: ext?.IconGlyph,
-                    ActionText: r.RestartRequired ? "Restart" : null,
+                    ActionText: r.RestartRequired ? Loc.T("DialogRestart") : null,
                     OnAction: r.RestartRequired ? RestartApp : null,
                     Description: description)
-                : new CustomDialog.DialogOutcome("Install failed", r.Message, "\uE783", "critical");
+                : new CustomDialog.DialogOutcome(Loc.T("ExtInstallFailed"), r.Message, "\uE783", "critical");
         }
 
         // ───────────── updates ─────────────
@@ -126,7 +126,7 @@ namespace AppGroup {
             _bars[id] = ring;
             var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
             panel.Children.Add(ring);
-            panel.Children.Add(new TextBlock { Text = "Downloading…", FontSize = 11, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+            panel.Children.Add(new TextBlock { Text = Loc.T("ExtDownloading"), FontSize = 11, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
             return panel;
         }
 
@@ -151,7 +151,7 @@ namespace AppGroup {
                 if (XamlRoot == null) return;   // the page was left while downloading
 
                 if (path == null) {
-                    await ShowMessage("Update failed", error ?? "Could not download the update.", "\uE783", "critical");
+                    await ShowMessage(Loc.T("ExtUpdateFailed"), error ?? Loc.T("ExtCouldNotDownload"), "\uE783", "critical");
                     return;
                 }
                 string file = path;
@@ -228,7 +228,7 @@ namespace AppGroup {
                 title.Children.Add(new TextBlock { Text = $"v{ext.Version}", Opacity = 0.5, FontSize = 11, VerticalAlignment = VerticalAlignment.Bottom });
             if (!ext.Enabled && ExtensionManager.IsFaulted(ext.Id))
                 title.Children.Add(new TextBlock {
-                    Text = "Disabled after errors",
+                    Text = Loc.T("ExtDisabledAfterErrors"),
                     FontSize = 11,
                     Opacity = 0.7,
                     Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
@@ -236,13 +236,13 @@ namespace AppGroup {
                 });
             if (ExtensionManager.IsPendingRestart(ext.Id))
                 title.Children.Add(new TextBlock {
-                    Text = "Restart required",
+                    Text = Loc.T("ExtRestartRequired"),
                     FontSize = 11,
                     Foreground = (Brush)Application.Current.Resources["SystemFillColorCautionBrush"],
                     VerticalAlignment = VerticalAlignment.Bottom
                 });
             bool hasUpdate = ExtensionUpdateChecker.TryGet(ext.Id, out var upd);
-            if (hasUpdate) title.Children.Add(NewUpdateBadge($"v{upd.Latest} available"));
+            if (hasUpdate) title.Children.Add(NewUpdateBadge(Loc.T("ExtVersionAvailable", upd.Latest)));
             var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
             text.Children.Add(title);
             text.Children.Add(new TextBlock { Text = ext.Description, TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 12 });
@@ -260,7 +260,7 @@ namespace AppGroup {
             if (hasUpdate) {
                 if (_downloads.TryGetValue(ext.Id, out int percent)) right.Children.Insert(0, BuildDownloadProgress(ext.Id, percent));
                 else {
-                    var updateButton = new Button { Content = "Update", VerticalAlignment = VerticalAlignment.Center };
+                    var updateButton = new Button { Content = Loc.T("ExtUpdate"), VerticalAlignment = VerticalAlignment.Center };
                     updateButton.Click += async (_, _) => await UpdateExtensionAsync(upd);
                     right.Children.Insert(0, updateButton);
                 }
@@ -369,7 +369,7 @@ namespace AppGroup {
             RefreshButton.IsEnabled = !_loadingBrowse && !_checkingUpdates && !cooling;
             RefreshButton.Opacity = RefreshButton.IsEnabled ? 1 : 0.4;   // greyed out while it cannot be used
             ToolTipService.SetToolTip(RefreshButton,
-                cooling ? $"Wait {(int)Math.Ceiling(wait.TotalSeconds)}s" : BrowseActive ? "Refresh" : "Check for updates");
+                cooling ? Loc.T("ExtWaitSeconds", (int)Math.Ceiling(wait.TotalSeconds)) : BrowseActive ? Loc.T("ExtRefresh") : Loc.T("ExtCheckForUpdates"));
             if (cooling) { StartRetryTimer(wait); StartTipTimer(); }
             else _tipTimer?.Stop();
         }
@@ -401,9 +401,9 @@ namespace AppGroup {
             EmptyView.Visibility = Visibility.Collapsed;   // "no extensions installed" belongs to the Installed tab
             NoResults.Visibility = Visibility.Collapsed;
 
-            if (_loadingBrowse || (_catalog == null && _browseError == null)) { ShowBrowseStatus("Loading extensions…", loading: true); return; }
+            if (_loadingBrowse || (_catalog == null && _browseError == null)) { ShowBrowseStatus(Loc.T("ExtLoading"), loading: true); return; }
             if (_browseError != null) { ShowBrowseStatus(_browseError, retry: true); return; }
-            if (_catalog.Count == 0) { ShowBrowseStatus("No extensions have been published yet."); return; }
+            if (_catalog.Count == 0) { ShowBrowseStatus(Loc.T("ExtNonePublished")); return; }
 
             var shown = q.Length == 0
                 ? _catalog
@@ -432,7 +432,7 @@ namespace AppGroup {
             if (!retry) return;
 
             var wait = _retryAfter - DateTime.UtcNow;
-            var button = new Button { Content = "Retry", HorizontalAlignment = HorizontalAlignment.Center, IsEnabled = wait <= TimeSpan.Zero };
+            var button = new Button { Content = Loc.T("ExtRetry"), HorizontalAlignment = HorizontalAlignment.Center, IsEnabled = wait <= TimeSpan.Zero };
             button.Click += async (_, _) => await RetryBrowseAsync();
             BrowseStatus.Children.Add(button);
 
@@ -467,9 +467,9 @@ namespace AppGroup {
             UIElement action;
             if (_downloads.TryGetValue(a.Id, out int percent)) action = BuildDownloadProgress(a.Id, percent);
             else if (installed && !hasUpdate)
-                action = new TextBlock { Text = "Installed", Opacity = 0.7, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+                action = new TextBlock { Text = Loc.T("ExtInstalled"), Opacity = 0.7, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
             else {
-                var button = new Button { Content = installed ? "Update" : "Install", VerticalAlignment = VerticalAlignment.Center };
+                var button = new Button { Content = installed ? Loc.T("ExtUpdate") : Loc.T("ExtInstall"), VerticalAlignment = VerticalAlignment.Center };
                 if (!installed) button.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
                 var target = hasUpdate ? upd : new ExtUpdate(a.Id, a.Title, "", a.Version, a.AssetUrl);
                 button.Click += async (_, _) => await UpdateExtensionAsync(target);

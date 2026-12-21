@@ -278,21 +278,20 @@ namespace AppGroup {
                 await Task.Delay(3000);   // at login the desktop is still loading: let it finish so the dialog is not buried
 
                 if (ExtensionManager.SafeMode) {
-                    bool restart = await DialogService.ShowInWindowAsync("Extensions are turned off",
-                        CustomDialog.Hero("\uE7BA", "caution", "AppGroup didn't close properly last time",
-                                          "Extensions are disabled for this session. Restart to turn them back on."),
-                        "Later", "Restart", urgent: true);
+                    bool restart = await DialogService.ShowInWindowAsync(Loc.T("DialogExtensionsOffTitle"),
+                        CustomDialog.Hero("\uE7BA", "caution", Loc.T("DialogUnexpectedCloseHeading"),
+                                          Loc.T("DialogExtensionsOffBody")),
+                        Loc.T("DialogLater"), Loc.T("DialogRestart"), urgent: true);
                     if (restart) {
                         DialogService.Shutdown();   // drop queued dialogs: none should flash up while the app restarts
                         ExtensionsPage.RestartApp(true);
                     }
                 }
                 else {
-                    await DialogService.ShowInWindowAsync("Extension turned off",
-                        CustomDialog.Hero("\uE7BA", "caution", $"AppGroup turned off \u201C{ExtensionManager.BlamedName}\u201D",
-                                          "AppGroup closed unexpectedly while it was running. " +
-                                          "You can turn it back on from the Extensions page."),
-                        null, "OK", urgent: true);
+                    await DialogService.ShowInWindowAsync(Loc.T("DialogExtensionOffTitle"),
+                        CustomDialog.Hero("\uE7BA", "caution", Loc.T("DialogExtensionOffHeading", ExtensionManager.BlamedName),
+                                          Loc.T("DialogExtensionOffBody")),
+                        null, Loc.T("DialogOK"), urgent: true);
                 }
             }
             catch (Exception ex) {

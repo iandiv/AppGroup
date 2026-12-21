@@ -6,6 +6,7 @@ using Microsoft.Win32;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace AppGroup {
@@ -38,6 +39,9 @@ namespace AppGroup {
                 WindowSlideAnimationToggle.Toggled += WindowSlideAnimationToggle_Toggled;
                 ContentSlideAnimationToggle.Toggled += ContentSlideAnimationToggle_Toggled;
                 LaunchAllToggle.Toggled += LaunchAllToggle_Toggled;
+                LanguageComboBox.SelectionChanged += LanguageComboBox_SelectionChanged;
+                Loc.LanguageChanged += OnLanguageChanged;
+                this.Unloaded += (s, args) => Loc.LanguageChanged -= OnLanguageChanged;
                 _isLoading = false;
             }
             catch (Exception ex) {
@@ -70,6 +74,7 @@ namespace AppGroup {
         private async Task LoadCurrentSettingsAsync() {
             try {
                 _settings = await SettingsHelper.LoadSettingsAsync();
+                PopulateLanguages(_settings.Language);
                 ThemeComboBox.SelectedIndex = _settings.AppTheme switch {
                     "Light" => 0,
                     "Dark" => 1,
@@ -116,6 +121,49 @@ namespace AppGroup {
                 GrayscaleIconToggle.IsOn = false;
             }
         }
+        // Item 0 ("Use system language") is declared in XAML; the rest come from Loc, one per Languages/*.json.
+        private void PopulateLanguages(string selectedTag) {
+            while (LanguageComboBox.Items.Count > 1) LanguageComboBox.Items.RemoveAt(1);
+            foreach (var language in Loc.GetAvailableLanguages()) {
+                string label = language.IsDraft ? language.Name + " (beta)" : language.Name;
+                LanguageComboBox.Items.Add(new ComboBoxItem { Content = label, Tag = language.Tag });
+            }
+            var match = LanguageComboBox.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(i => string.Equals(i.Tag as string, selectedTag, StringComparison.OrdinalIgnoreCase));
+            LanguageComboBox.SelectedItem = match ?? LanguageComboBox.Items[0];
+        }
+
+        private async void LanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e) {
+            if (_isLoading) return;
+            try {
+                _settings.Language = (LanguageComboBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "System";
+                await SaveSettingsAsync();
+                Loc.SetLanguage(_settings.Language);   // refreshes every loc:Loc.Uid element, then raises LanguageChanged
+                // Jump list labels live in Windows until rebuilt: clear the markers so a clicked group rebuilds, and rebuild now
+                foreach (string f in Directory.EnumerateFiles(AppPaths.BaseDataPath, "jl_*")) File.Delete(f);
+                Program.SyncGroupJumpLists();
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"Error changing language: {ex.Message}");
+            }
+        }
+
+        // A closed ComboBox can keep showing the old text of its selected item, so select it again.
+        // Done after the current event finishes, with _isLoading set so the other handlers ignore it.
+        private void OnLanguageChanged() {
+            _dispatcherQueue.TryEnqueue(() => {
+                _isLoading = true;
+                try {
+                    foreach (var box in new[] { LanguageComboBox, ThemeComboBox, PopupThemeComboBox }) {
+                        int index = box.SelectedIndex;
+                        box.SelectedIndex = -1;
+                        box.SelectedIndex = index;
+                    }
+                }
+                finally { _isLoading = false; }
+            });
+        }
+
         private async void LaunchAllToggle_Toggled(object sender, RoutedEventArgs e) {
             if (_isLoading) return;
             try {

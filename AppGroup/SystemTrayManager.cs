@@ -33,6 +33,8 @@ namespace AppGroup {
             _onShowCallback = showCallback;
             _onExitCallback = exitCallback;
             _isInitialized = true;
+            Loc.LanguageChanged -= OnLanguageChanged;
+            Loc.LanguageChanged += OnLanguageChanged;
 
             WM_TASKBARCREATED = NativeMethods.RegisterWindowMessage("TaskbarCreated");
 
@@ -174,19 +176,27 @@ namespace AppGroup {
                 NativeMethods.Shell_NotifyIcon(NativeMethods.NIM_MODIFY, ref nid);
             }
 
-            // Create menu fresh each time
-            // Show | Settings, Extensions, About | Restart, Exit
-            if (_hMenu == IntPtr.Zero) {
-                _hMenu = NativeMethods.CreatePopupMenu();
-                NativeMethods.AppendMenu(_hMenu, 0, (uint)NativeMethods.ID_SHOW, "Show");
-                NativeMethods.AppendMenu(_hMenu, MF_SEPARATOR, 0, null);
-                NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_SETTINGS, "Settings");
-                NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_EXTENSIONS, "Extensions");
-                NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_ABOUT, "About");
-                NativeMethods.AppendMenu(_hMenu, MF_SEPARATOR, 0, null);
-                NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_RESTART, "Restart");
-                NativeMethods.AppendMenu(_hMenu, 0, (uint)NativeMethods.ID_EXIT, "Exit");
-            }
+            if (_hMenu == IntPtr.Zero) BuildMenu();
+        }
+
+        // Show | Settings, Extensions, About | Restart, Exit
+        private static void BuildMenu() {
+            _hMenu = NativeMethods.CreatePopupMenu();
+            NativeMethods.AppendMenu(_hMenu, 0, (uint)NativeMethods.ID_SHOW, Loc.T("TrayShow"));
+            NativeMethods.AppendMenu(_hMenu, MF_SEPARATOR, 0, null);
+            NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_SETTINGS, Loc.T("TraySettings"));
+            NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_EXTENSIONS, Loc.T("TrayExtensions"));
+            NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_ABOUT, Loc.T("TrayAbout"));
+            NativeMethods.AppendMenu(_hMenu, MF_SEPARATOR, 0, null);
+            NativeMethods.AppendMenu(_hMenu, 0, (uint)ID_RESTART, Loc.T("TrayRestart"));
+            NativeMethods.AppendMenu(_hMenu, 0, (uint)NativeMethods.ID_EXIT, Loc.T("TrayExit"));
+        }
+
+        // A native menu has no live text, so build it again in the new language.
+        private static void OnLanguageChanged() {
+            if (_hMenu == IntPtr.Zero) return;
+            NativeMethods.DestroyMenu(_hMenu);
+            BuildMenu();
         }
 
         // ── WndProc ───────────────────────────────────────────────────────────
@@ -250,16 +260,22 @@ namespace AppGroup {
 
         // Same channel as "Show": a message to the main window, which restores itself and navigates.
         private static void ShowPage(string page) {
+            string pageName = page switch {
+                "settings" => Loc.T("PageNameSettings"),
+                "extensions" => Loc.T("PageNameExtensions"),
+                "about" => Loc.T("PageNameAbout"),
+                _ => page
+            };
             try {
                 IntPtr hwnd = NativeMethods.FindWindow(null, "App Group");
                 if (hwnd != IntPtr.Zero)
                     NativeMethods.SendString(hwnd, "__SHOW_PAGE__|" + page);
                 else
-                    DialogService.ShowError($"AppGroup couldn't open the {page} page because its window isn't available. Try restarting AppGroup.");
+                    DialogService.ShowError(Loc.T("TrayPageUnavailable", pageName));
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Error showing page '{page}': {ex.Message}");
-                DialogService.ShowError($"AppGroup couldn't open the {page} page: {ex.Message}");
+                DialogService.ShowError(Loc.T("TrayPageFailed", pageName, ex.Message));
             }
         }
 

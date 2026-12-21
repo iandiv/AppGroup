@@ -187,7 +187,7 @@ Func<string, UIElement, bool, string?, Task> dialog,
     /// <summary>The standard AppGroup dialog around an extension's body. showClose = false leaves only the X.</summary>
     public static Task ShowDialogAsync(XamlRoot root, string title, UIElement body, bool showClose = true, string? owner = null) {
         var content = body as FrameworkElement ?? new ContentControl { Content = body };
-        return CustomDialog.ShowAsync(root, title, content, null, showClose ? "Close" : null, card: false, subtitle: owner);
+        return CustomDialog.ShowAsync(root, title, content, null, showClose ? Loc.T("DialogClose") : null, card: false, subtitle: owner);
     }
 
     // ── helpers ──

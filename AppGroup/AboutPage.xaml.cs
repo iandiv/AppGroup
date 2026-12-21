@@ -12,7 +12,7 @@ namespace AppGroup {
         private bool _isLoading = true;   // blocks Toggled while the saved value is applied
         public AboutPage() {
             this.InitializeComponent();
-            VersionText.Text = $"Version {UpdateChecker.GetCurrentVersion()}";
+            VersionText.Text = Loc.T("AboutVersion", UpdateChecker.GetCurrentVersion());
             Loaded += async (_, _) => {
                 UpdateChecker.Changed += OnStateChanged;
                 UpdateChecker.DownloadChanged += OnStateChanged;
@@ -55,20 +55,20 @@ namespace AppGroup {
             DownloadText.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
             if (downloading)
                 DownloadText.Text = UpdateChecker.DownloadPercent > 0
-                    ? $"Downloading... {UpdateChecker.DownloadPercent}%" : "Downloading...";
+                    ? Loc.T("AboutDownloadingPercent", UpdateChecker.DownloadPercent) : Loc.T("AboutDownloading");
 
             if (_update != null) {
-                UpdateButton.Content = "Download";
+                UpdateButton.Content = Loc.T("AboutDownload");
                 UpdateButton.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
                 UpdateButton.IsEnabled = true;
                 if (!downloading && UpdateChecker.DownloadError != null)
-                    ShowInfo(InfoBarSeverity.Error, "Download failed", UpdateChecker.DownloadError);
+                    ShowInfo(InfoBarSeverity.Error, Loc.T("AboutDownloadFailed"), UpdateChecker.DownloadError);
                 else
-                    ShowInfo(InfoBarSeverity.Success, "Update available",
-                        $"Version {_update.LatestVersion} is available (you have {_update.CurrentVersion})");
+                    ShowInfo(InfoBarSeverity.Success, Loc.T("AboutUpdateAvailable"),
+                        Loc.T("AboutUpdateAvailableDesc", _update.LatestVersion, _update.CurrentVersion));
             }
             else if (!_isCheckingForUpdates) {
-                UpdateButton.Content = "Check for updates";
+                UpdateButton.Content = Loc.T("AboutCheckForUpdates");
                 UpdateButton.ClearValue(FrameworkElement.StyleProperty);   // back to the default look
                 UpdateButton.IsEnabled = true;
             }
@@ -90,21 +90,21 @@ namespace AppGroup {
 
             _isCheckingForUpdates = true;
             UpdateButton.IsEnabled = false;
-            UpdateButton.Content = "Checking...";
+            UpdateButton.Content = Loc.T("AboutChecking");
             UpdateInfoBar.IsOpen = false;
 
             try {
                 var info = await UpdateChecker.CheckForUpdatesAsync();
 
                 if (!string.IsNullOrEmpty(info.ErrorMessage))
-                    ShowInfo(InfoBarSeverity.Error, "Update check failed", info.ErrorMessage);
+                    ShowInfo(InfoBarSeverity.Error, Loc.T("AboutUpdateCheckFailed"), info.ErrorMessage);
                 else if (!info.UpdateAvailable)
-                    ShowInfo(InfoBarSeverity.Informational, "You're up to date", $"Version {info.CurrentVersion} is the latest.");
+                    ShowInfo(InfoBarSeverity.Informational, Loc.T("AboutUpToDate"), Loc.T("AboutLatestVersion", info.CurrentVersion));
                 // update found: Refresh below picks it up from LastResult
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Error checking for updates: {ex}");
-                ShowInfo(InfoBarSeverity.Error, "Update check failed", "Error checking for updates");
+                ShowInfo(InfoBarSeverity.Error, Loc.T("AboutUpdateCheckFailed"), Loc.T("AboutUpdateCheckError"));
             }
             finally {
                 _isCheckingForUpdates = false;

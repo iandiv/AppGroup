@@ -82,7 +82,7 @@ namespace AppGroup {
             catch (Exception ex) {
                 Debug.WriteLine($"Error getting current version: {ex.Message}");
             }
-            return "Unknown";
+            return Loc.T("UpdateUnknownVersion");
         }
 
         // Self-contained (Bundled) builds ship the .NET runtime next to the exe; framework-dependent builds don't.
@@ -107,11 +107,11 @@ namespace AppGroup {
         private static string DescribeFailure(HttpResponseMessage r) {
             bool limited = (int)r.StatusCode is 403 or 429
                 && r.Headers.TryGetValues("X-RateLimit-Remaining", out var rem) && rem.First() == "0";
-            if (!limited) return $"GitHub API returned {r.StatusCode}";
+            if (!limited) return Loc.T("UpdateGitHubApiReturned", r.StatusCode);
 
             if (r.Headers.TryGetValues("X-RateLimit-Reset", out var reset) && long.TryParse(reset.First(), out long secs))
-                return $"GitHub rate limit reached. Try again after {DateTimeOffset.FromUnixTimeSeconds(secs).ToLocalTime():t}.";
-            return "GitHub rate limit reached. Try again later.";
+                return Loc.T("UpdateRateLimitRetryAt", DateTimeOffset.FromUnixTimeSeconds(secs).ToLocalTime());
+            return Loc.T("UpdateRateLimitLater");
         }
         private static async Task<UpdateInfo> FetchAsync() {
             var updateInfo = new UpdateInfo {
@@ -181,15 +181,15 @@ namespace AppGroup {
                 Debug.WriteLine($"Update check: Current={updateInfo.CurrentVersion}, Latest={updateInfo.LatestVersion}, UpdateAvailable={updateInfo.UpdateAvailable}, Asset={suffix} -> {updateInfo.DownloadUrl}");
             }
             catch (TaskCanceledException) {
-                updateInfo.ErrorMessage = "Request timed out. Please check your internet connection.";
+                updateInfo.ErrorMessage = Loc.T("UpdateTimedOut");
                 Debug.WriteLine("Update check timed out");
             }
             catch (HttpRequestException ex) {
-                updateInfo.ErrorMessage = "Unable to connect to GitHub. Please check your internet connection.";
+                updateInfo.ErrorMessage = Loc.T("UpdateCannotConnect");
                 Debug.WriteLine($"HTTP error checking for updates: {ex.Message}");
             }
             catch (Exception ex) {
-                updateInfo.ErrorMessage = $"Error checking for updates: {ex.Message}";
+                updateInfo.ErrorMessage = Loc.T("UpdateCheckErrorDetail", ex.Message);
                 Debug.WriteLine($"Error checking for updates: {ex.Message}");
             }
 
@@ -231,7 +231,7 @@ namespace AppGroup {
                     : Directory.GetDirectories(stage).FirstOrDefault(d => File.Exists(Path.Combine(d, exeName)));
                 if (root == null) {
                     Directory.Delete(stage, true);
-                    return "The update package does not contain AppGroup.";
+                    return Loc.T("UpdatePackageMissing");
                 }
 
                 static string Esc(string s) => s.Replace("%", "%%");   // % is special inside a batch file
@@ -262,7 +262,7 @@ del ""%~f0""
             catch (Exception ex) {
                 Debug.WriteLine($"Portable update: {ex.Message}");
                 try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
-                return "Could not prepare the update.";
+                return Loc.T("UpdateCouldNotPrepare");
             }
         }
 
@@ -273,15 +273,15 @@ del ""%~f0""
         /// </summary>
         public static async Task<string> DownloadAndRunAsync(UpdateInfo u, IProgress<int> progress = null) {
             const long MaxBytes = 500_000_000;
-            if (!CanSelfUpdate) return "AppGroup can't write to its own folder.";
-            if (string.IsNullOrEmpty(u?.DownloadUrl)) return "No installer was found for this version.";
+            if (!CanSelfUpdate) return Loc.T("UpdateCannotWrite");
+            if (string.IsNullOrEmpty(u?.DownloadUrl)) return Loc.T("UpdateNoInstaller");
 
             bool portable = IsPortable();
             string tmpDir = Path.Combine(Path.GetTempPath(), "AppGroup_upd_" + Guid.NewGuid().ToString("N"));
             try {
                 var uri = new Uri(u.DownloadUrl);
                 if (uri.Scheme != Uri.UriSchemeHttps || !uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
-                    return "The update is not hosted on GitHub.";   // only the first URL is checked; GitHub then redirects to its CDN
+                    return Loc.T("UpdateNotOnGitHub");   // only the first URL is checked; GitHub then redirects to its CDN
 
                 // The file keeps the release asset's own name (e.g. AppGroup-1.2.0-win-x64-Setup.exe);
                 // the random part lives in the folder name, so two downloads can't collide.
@@ -291,7 +291,7 @@ del ""%~f0""
                 using var resp = await _downloadClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
                 resp.EnsureSuccessStatusCode();
                 long? total = resp.Content.Headers.ContentLength;
-                if (total > MaxBytes) { CleanTemp(tmpDir); return "The update file is too large."; }
+                if (total > MaxBytes) { CleanTemp(tmpDir); return Loc.T("UpdateTooLarge"); }
 
                 using var sha = SHA256.Create();
                 await using (var src = await resp.Content.ReadAsStreamAsync())
@@ -303,7 +303,7 @@ del ""%~f0""
                         await fs.WriteAsync(buffer.AsMemory(0, n));
                         sha.TransformBlock(buffer, 0, n, null, 0);
                         read += n;
-                        if (read > MaxBytes) { fs.Close(); CleanTemp(tmpDir); return "The update file is too large."; }
+                        if (read > MaxBytes) { fs.Close(); CleanTemp(tmpDir); return Loc.T("UpdateTooLarge"); }
                         if (total > 0) {
                             int pct = (int)(read * 100 / total.Value);
                             if (pct != last) { last = pct; progress?.Report(pct); }
@@ -316,7 +316,7 @@ del ""%~f0""
                 if (u.DownloadSha256.Length > 0
                     && !Convert.ToHexString(sha.Hash!).Equals(u.DownloadSha256, StringComparison.OrdinalIgnoreCase)) {
                     CleanTemp(tmpDir);
-                    return "The downloaded file does not match its checksum.";
+                    return Loc.T("UpdateChecksumMismatch");
                 }
 
                 if (portable) return ApplyPortableUpdate(tmp);
@@ -327,7 +327,7 @@ del ""%~f0""
             catch (Exception ex) {
                 Debug.WriteLine($"App update download: {ex.Message}");
                 CleanTemp(tmpDir);
-                return "Could not download the update.";
+                return Loc.T("UpdateCouldNotDownload");
             }
         }
 

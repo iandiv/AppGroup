@@ -121,12 +121,12 @@ namespace AppGroup {
                 }
 
                 var message = new TextBlock {
-                    Text = "Thanks for using AppGroup!\nIf you find it useful, your support is greatly appreciated.",
+                    Text = Loc.T("SupportThanks"),
                     TextWrapping = TextWrapping.Wrap
                 };
 
                 bool support = await CustomDialog.ShowAsync(
-      _ownerWindow.Content.XamlRoot, "❤️ Support Us", message, "Later", "Support Us", card: false);
+      _ownerWindow.Content.XamlRoot, Loc.T("SupportTitle"), message, Loc.T("DialogLater"), Loc.T("SupportButton"), card: false);
 
                 if (support)
                     await Windows.System.Launcher.LaunchUriAsync(new Uri(_donationUrl));

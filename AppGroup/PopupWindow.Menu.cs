@@ -33,27 +33,27 @@ namespace AppGroup {
             var flyout = new MenuFlyout();
 
             // Open
-            flyout.Items.Add(Menu(isFolder ? "Open in File Explorer" : "Open", isFolder ? "\ue838" : "\ue8a7", () => TryLaunchApp(path, args)));
+            flyout.Items.Add(Menu(Loc.T(isFolder ? "MenuOpenInFileExplorer" : "MenuOpen"), isFolder ? "\ue838" : "\ue8a7", () => TryLaunchApp(path, args)));
             if (!isFolder && !isGroup)
-                flyout.Items.Add(Menu("Run as Administrator", "\uE7EF", () => TryRunAsAdmin(path, args)));
+                flyout.Items.Add(Menu(Loc.T("MenuRunAsAdministrator"), "\uE7EF", () => TryRunAsAdmin(path, args)));
             if (!isFolder)
-                flyout.Items.Add(Menu("Open File Location", "\ued43", () => OpenFileLocation(path)));
+                flyout.Items.Add(Menu(Loc.T("MenuOpenFileLocation"), "\ued43", () => OpenFileLocation(path)));
             if (isDir)
-                flyout.Items.Add(Menu("Open in Terminal", "\ue756", () => { MenuOpenTerminal(path); CloseAllPopups(); }));
+                flyout.Items.Add(Menu(Loc.T("MenuOpenInTerminal"), "\ue756", () => { MenuOpenTerminal(path); CloseAllPopups(); }));
 
             // Copy / info
             flyout.Items.Add(new MenuFlyoutSeparator());
             if (real)
-                flyout.Items.Add(Menu("Copy as path", "\ue8c8", () => MenuCopyText($"\"{path}\"")));
-            flyout.Items.Add(Menu("Copy name", "\ue8c8", () => MenuCopyText(item.ToolTip ?? "")));
+                flyout.Items.Add(Menu(Loc.T("MenuCopyAsPath"), "\ue8c8", () => MenuCopyText($"\"{path}\"")));
+            flyout.Items.Add(Menu(Loc.T("MenuCopyName"), "\ue8c8", () => MenuCopyText(item.ToolTip ?? "")));
             if (real)
-                flyout.Items.Add(Menu("Properties", "\ue946", () => { MenuShowProperties(path); CloseAllPopups(); }));
+                flyout.Items.Add(Menu(Loc.T("MenuProperties"), "\ue946", () => { MenuShowProperties(path); CloseAllPopups(); }));
 
             // Group
             flyout.Items.Add(new MenuFlyoutSeparator());
-            flyout.Items.Add(Menu("Edit this Group", "\ue70f", () => new EditGroupHelper("Edit Group", _groupId).Activate()));
+            flyout.Items.Add(Menu(Loc.T("MenuEditGroup"), "\ue70f", () => new EditGroupHelper("Edit Group", _groupId).Activate()));
             if (settings.EnableLaunchAll)
-                flyout.Items.Add(Menu("Launch All", "\ue8a9", () => {
+                flyout.Items.Add(Menu(Loc.T("MenuLaunchAll"), "\ue8a9", () => {
                     var g = _groups?.Values.FirstOrDefault(x => x.GroupName.Equals(_groupFilter, StringComparison.OrdinalIgnoreCase));
                     if (g != null) _ = JsonConfigHelper.LaunchAll(g.GroupName);
                 }));

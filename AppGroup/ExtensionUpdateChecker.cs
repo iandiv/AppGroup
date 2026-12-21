@@ -186,9 +186,9 @@ internal static class ExtensionUpdateChecker {
     }
     private static string Describe(Exception ex) => ex switch {
         HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests }
-            => "GitHub's request limit was reached. Try again in a while.",
-        HttpRequestException or TaskCanceledException => "Could not reach GitHub. Check your connection.",
-        _ => "Could not read the release list."
+            => Loc.T("ExtNetRateLimit"),
+        HttpRequestException or TaskCanceledException => Loc.T("ExtNetNoConnection"),
+        _ => Loc.T("ExtNetBadList")
     };
 
     /// <summary>
@@ -282,12 +282,12 @@ internal static class ExtensionUpdateChecker {
             else {
                 var uri = new Uri(u.AssetUrl);
                 if (uri.Scheme != Uri.UriSchemeHttps || !uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
-                    return (null, "The update is not hosted on GitHub.");   // only the first URL is checked; GitHub then redirects to its CDN
+                    return (null, Loc.T("ExtDlNotGitHub"));   // only the first URL is checked; GitHub then redirects to its CDN
 
                 using var resp = await Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
                 resp.EnsureSuccessStatusCode();
                 long? total = resp.Content.Headers.ContentLength;
-                if (total > MaxBytes) return (null, "The update file is too large.");
+                if (total > MaxBytes) return (null, Loc.T("ExtDlTooLarge"));
 
                 _digests.TryGetValue(u.AssetUrl, out expected);
                 using var sha = SHA256.Create();
@@ -300,7 +300,7 @@ internal static class ExtensionUpdateChecker {
                     await fs.WriteAsync(buffer.AsMemory(0, n));
                     sha.TransformBlock(buffer, 0, n, null, 0);
                     read += n;
-                    if (read > MaxBytes) return (null, "The update file is too large.");   // size was not announced
+                    if (read > MaxBytes) return (null, Loc.T("ExtDlTooLarge"));   // size was not announced
                     if (total > 0) {
                         int pct = (int)(read * 100 / total.Value);
                         if (pct != last) { last = pct; progress?.Report(pct); }
@@ -314,15 +314,15 @@ internal static class ExtensionUpdateChecker {
             // The file stream is closed by now, so a bad download can be deleted.
             if (expected != null && actual != null && !actual.Equals(expected, StringComparison.OrdinalIgnoreCase)) {
                 try { File.Delete(tmp); } catch { }
-                return (null, "The downloaded file does not match its checksum. Try again later.");
+                return (null, Loc.T("ExtDlChecksum"));
             }
 
             var pkg = ExtensionManager.ReadPackage(tmp);
             try { if (pkg?.IconPath != null) File.Delete(pkg.IconPath); } catch { }   // ReadPackage extracts the icon to temp
             string? bad =
-                pkg == null ? "The downloaded file is not a valid package."
-                : !pkg.Id.Equals(u.Id, StringComparison.OrdinalIgnoreCase) ? "The package is for a different extension."
-                : Parse(pkg.Version) != Parse(u.Latest) ? "The package version does not match its release tag."
+                pkg == null ? Loc.T("ExtDlNotPackage")
+                : !pkg.Id.Equals(u.Id, StringComparison.OrdinalIgnoreCase) ? Loc.T("ExtDlWrongExt")
+                : Parse(pkg.Version) != Parse(u.Latest) ? Loc.T("ExtDlWrongVersion")
                 : null;
             if (bad != null) { try { File.Delete(tmp); } catch { } return (null, bad); }
             return (tmp, null);
@@ -330,7 +330,7 @@ internal static class ExtensionUpdateChecker {
         catch (Exception ex) {
             Debug.WriteLine($"Ext update download {u.Id}: {ex.Message}");
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
-            return (null, "Could not download the update.");
+            return (null, Loc.T("ExtCouldNotDownload"));
         }
     }
 }

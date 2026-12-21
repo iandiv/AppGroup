@@ -24,17 +24,17 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="ResetItemIconButton" Click="ResetItemIcon_Click" HorizontalAlignment="Center">
-                        <TextBlock Text="Reset" FontSize="12" Opacity="0.7"/>
+                        <TextBlock local:Loc.Uid="EditGroupReset" FontSize="12" Opacity="0.7"/>
                     </Button>
                 </StackPanel>
                 <StackPanel Grid.Column="1">
                     <StackPanel CornerRadius="5" Padding="5" Background="{ThemeResource CardBackgroundFillColorDefault}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                        <TextBlock Margin="5,0,0,0" Opacity="0.8" FontSize="12">Title</TextBlock>
-                        <TextBox x:Name="TooltipTextBox" FontWeight="SemiBold" PlaceholderText="Enter Title" BorderBrush="Transparent" Background="Transparent"/>
+                        <TextBlock Margin="5,0,0,0" Opacity="0.8" FontSize="12" local:Loc.Uid="EditItemTitleCaption"/>
+                        <TextBox x:Name="TooltipTextBox" FontWeight="SemiBold" BorderBrush="Transparent" Background="Transparent"/>
                     </StackPanel>
                     <StackPanel CornerRadius="5" Padding="5" Background="{ThemeResource CardBackgroundFillColorDefault}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                        <TextBlock Margin="5,0,0,0" Opacity="0.8" FontSize="12">Argument</TextBlock>
-                        <TextBox x:Name="ArgsTextBox" FontWeight="SemiBold" PlaceholderText="Enter Arguments" BorderBrush="Transparent" Background="Transparent"/>
+                        <TextBlock Margin="5,0,0,0" Opacity="0.8" FontSize="12" local:Loc.Uid="EditItemArgCaption"/>
+                        <TextBox x:Name="ArgsTextBox" FontWeight="SemiBold" local:Loc.Uid="EditDlgArgsBox" BorderBrush="Transparent" Background="Transparent"/>
                     </StackPanel>
                 </StackPanel>
             </Grid>
@@ -118,8 +118,8 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Margin="10,0,0,0" Text="Open directly"/>
-                                    <TextBlock Margin="10,0,0,0" Text="Clicking the group opens its folder directly" FontSize="12" Opacity="0.7"/>
+                                    <TextBlock local:Loc.Uid="EditGroupOpenDirectly" Margin="10,0,0,0"/>
+                                    <TextBlock local:Loc.Uid="EditGroupClickingTheGroupOpens" Margin="10,0,0,0" FontSize="12" Opacity="0.7"/>
                                 </StackPanel>
                                 <ToggleSwitch x:Name="OpenDirectlySwitch" Grid.Column="1" IsOn="True" OnContent="" OffContent="" MinWidth="0"
                               VerticalAlignment="Center" Toggled="OpenDirectlySwitch_Toggled"/>
@@ -129,7 +129,7 @@
                         <StackPanel x:Name="RegularOptions">
 
                             <!-- ───── Grid ───── -->
-                            <TextBlock Text="Grid" Style="{StaticResource SectionTitle}" Margin="5,5,5,6"/>
+                            <TextBlock local:Loc.Uid="EditGroupGrid" Style="{StaticResource SectionTitle}" Margin="5,5,5,6"/>
 
                             <Border Style="{StaticResource SettingRow}">
                                 <Grid>
@@ -137,7 +137,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Columns" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock local:Loc.Uid="EditGroupColumns" Style="{StaticResource RowLabel}"/>
                                     <ComboBox x:Name="GroupColComboBox" Grid.Column="1" MinWidth="140" SelectionChanged="GroupColComboBox_SelectionChanged"/>
                                 </Grid>
                             </Border>
@@ -148,12 +148,12 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Icon Size" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock local:Loc.Uid="EditGroupIconSize" Style="{StaticResource RowLabel}"/>
                                     <ComboBox x:Name="IconSizeComboBox" Grid.Column="1" MinWidth="140" SelectionChanged="CustomizePreview_SelectionChanged">
-                                        <ComboBoxItem Content="Tiny"/>
-                                        <ComboBoxItem Content="Small"/>
-                                        <ComboBoxItem Content="Normal" IsSelected="True"/>
-                                        <ComboBoxItem Content="Large"/>
+                                        <ComboBoxItem Tag="Tiny" local:Loc.Uid="EditComboSizeTiny"/>
+                                        <ComboBoxItem Tag="Small" local:Loc.Uid="EditComboSizeSmall"/>
+                                        <ComboBoxItem Tag="Normal" local:Loc.Uid="EditComboSizeNormal" IsSelected="True"/>
+                                        <ComboBoxItem Tag="Large" local:Loc.Uid="EditComboSizeLarge"/>
                                     </ComboBox>
                                 </Grid>
                             </Border>
@@ -164,10 +164,10 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Layout" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock local:Loc.Uid="EditGroupLayout" Style="{StaticResource RowLabel}"/>
                                     <ComboBox x:Name="LayoutComboBox" Grid.Column="1" MinWidth="140" SelectionChanged="CustomizePreview_SelectionChanged">
-                                        <ComboBoxItem Content="Default" IsSelected="True"/>
-                                        <ComboBoxItem Content="Card"/>
+                                        <ComboBoxItem Tag="Default" local:Loc.Uid="EditComboLayoutDefault" IsSelected="True"/>
+                                        <ComboBoxItem Tag="Card" local:Loc.Uid="EditComboLayoutCard"/>
                                     </ComboBox>
                                 </Grid>
                             </Border>
@@ -178,16 +178,16 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Sort Order" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock local:Loc.Uid="EditGroupSortOrder" Style="{StaticResource RowLabel}"/>
                                     <ComboBox x:Name="SortModeComboBox" Grid.Column="1" MinWidth="140" SelectionChanged="SortModeComboBox_SelectionChanged">
-                                        <ComboBoxItem Content="Manual" IsSelected="True"/>
-                                        <ComboBoxItem Content="Alphabetical"/>
+                                        <ComboBoxItem Tag="Manual" local:Loc.Uid="EditComboSortManual" IsSelected="True"/>
+                                        <ComboBoxItem Tag="Alphabetical" local:Loc.Uid="EditComboSortAlphabetical"/>
                                     </ComboBox>
                                 </Grid>
                             </Border>
 
                             <!-- ───── Header ───── -->
-                            <TextBlock Text="Header" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock local:Loc.Uid="EditGroupHeader" Style="{StaticResource SectionTitle}"/>
 
                             <Border x:Name="HeaderPanel" Style="{StaticResource SettingRow}">
                                 <Grid>
@@ -195,7 +195,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Title" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock local:Loc.Uid="EditGroupTitle" Style="{StaticResource RowLabel}"/>
                                     <ToggleSwitch x:Name="GroupHeader" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
                                   VerticalAlignment="Center" Toggled="GroupHeader_Toggled"/>
                                 </Grid>
@@ -207,16 +207,28 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Position" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock local:Loc.Uid="EditGroupHeaderPosition" Style="{StaticResource RowLabel}"/>
                                     <ComboBox x:Name="HeaderPositionComboBox" Grid.Column="1" MinWidth="140" IsEnabled="False" SelectionChanged="CustomizePreview_SelectionChanged">
-                                        <ComboBoxItem Content="Top"/>
-                                        <ComboBoxItem Content="Bottom" IsSelected="True"/>
+                                        <ComboBoxItem Tag="Top" local:Loc.Uid="EditComboHeaderTop"/>
+                                        <ComboBoxItem Tag="Bottom" local:Loc.Uid="EditComboHeaderBottom" IsSelected="True"/>
                                     </ComboBox>
                                 </Grid>
                             </Border>
 
+                            <Border x:Name="ShowEditButtonPanel" Opacity="0.5" Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock local:Loc.Uid="EditGroupEditButton" Style="{StaticResource RowLabel}"/>
+                                    <ToggleSwitch x:Name="ShowEditButtonSwitch" Grid.Column="1" IsOn="True" IsEnabled="False" OnContent="" OffContent="" MinWidth="0"
+                                  VerticalAlignment="Center" Toggled="ShowEditButtonSwitch_Toggled"/>
+                                </Grid>
+                            </Border>
+
                             <!-- ───── Label ───── -->
-                            <TextBlock Text="Label" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock local:Loc.Uid="EditGroupLabel" Style="{StaticResource SectionTitle}"/>
 
                             <Border Style="{StaticResource SettingRow}">
                                 <Grid>
@@ -224,7 +236,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Show" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock local:Loc.Uid="EditGroupShow" Style="{StaticResource RowLabel}"/>
                                     <ToggleSwitch x:Name="ShowLabels" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
                                   VerticalAlignment="Center" Toggled="ShowLabels_Toggled"/>
                                 </Grid>
@@ -236,7 +248,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Size" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock local:Loc.Uid="EditGroupSize" Style="{StaticResource RowLabel}"/>
                                     <ComboBox x:Name="LabelSizeComboBox" Grid.Column="1" MinWidth="140" IsEnabled="False" SelectionChanged="CustomizePreview_SelectionChanged"/>
                                 </Grid>
                             </Border>
@@ -247,12 +259,24 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Position" Style="{StaticResource RowLabel}"/>
+                                    <TextBlock local:Loc.Uid="EditGroupLabelPosition" Style="{StaticResource RowLabel}"/>
                                     <ComboBox x:Name="LabelPositionComboBox" Grid.Column="1" MinWidth="140" IsEnabled="False" SelectionChanged="CustomizePreview_SelectionChanged"/>
                                 </Grid>
                             </Border>
 
-                            <TextBlock x:Name="OthersHeader" Visibility="Collapsed" Text="Others" Style="{StaticResource SectionTitle}"/>
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock local:Loc.Uid="EditGroupTooltips" Style="{StaticResource RowLabel}"/>
+                                    <ToggleSwitch x:Name="ShowTooltipsSwitch" Grid.Column="1" IsOn="True" OnContent="" OffContent="" MinWidth="0"
+                                  VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+
+                            <TextBlock local:Loc.Uid="EditGroupOthersHeader" x:Name="OthersHeader" Visibility="Collapsed" Style="{StaticResource SectionTitle}"/>
                             <!-- Fields added by extensions (e.g. "Show on Tray") -->
                             <StackPanel x:Name="ExtensionFieldsHost"/>
                         </StackPanel>
@@ -284,7 +308,7 @@
                 CornerRadius="{ThemeResource ControlCornerRadius}"
                 Background="{ThemeResource ControlFillColorSecondaryBrush}"/>
 
-                            <TextBox FontWeight="SemiBold" x:Name="GroupNameTextBox" PlaceholderText="App Group..."
+                            <TextBox FontWeight="SemiBold" x:Name="GroupNameTextBox" local:Loc.Uid="EditDlgNameBox"
                  FontSize="25" Height="45" Padding="10,5,0,6" TextWrapping="NoWrap"
                  TextChanged="GroupNameTextBox_TextChanged"
                  GotFocus="GroupNameTextBox_GotFocus"
@@ -303,7 +327,7 @@
                             <FontIcon x:Name="NamePen" Glyph="&#xE70F;" FontSize="16" Opacity="0"
                   HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
                         </Grid>
-                        <TextBlock Grid.Column="1" Padding="10,0,0,0" FontSize="12" Opacity=".8" VerticalAlignment="Center">Group Name</TextBlock>
+                        <TextBlock Grid.Column="1" Padding="10,0,0,0" FontSize="12" Opacity=".8" VerticalAlignment="Center" local:Loc.Uid="EditGroupNameCaption"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <StackPanel Padding="5" VerticalAlignment="Center" CornerRadius="5" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefault}" Orientation="Horizontal">
@@ -323,7 +347,7 @@
          Closed="SingleFolderInfoBar_Closed"
          Message="This group has only one folder, so clicking it opens that folder's popup directly instead of the group popup. Add another item to show the group popup.">
                     <InfoBar.ActionButton>
-                        <Button Content="Don't show again" HorizontalAlignment="Right" Click="SingleFolderDontShowAgain_Click"/>
+                        <Button local:Loc.Uid="EditGroupDontShowAgain" HorizontalAlignment="Right" Click="SingleFolderDontShowAgain_Click"/>
                     </InfoBar.ActionButton>
                 </InfoBar>
             </StackPanel>
@@ -377,84 +401,83 @@
                         <Button x:Name="CustomizeButton" Padding="10" Margin="0,5,0,5" Background="Transparent" BorderThickness="0" Grid.Column="2" Click="CustomizeDialog_Click">
                             <FontIcon Glyph="&#xe9e9;" FontSize="15"/>
                         </Button>
-                        <Button x:Name="AddItemsButton" Grid.Column="3" Padding="10" Margin="0,5,0,5"
-        Background="Transparent" BorderThickness="0"
-        ToolTipService.ToolTip="Add" Click="AddItemsClick">
+                        <Button local:Loc.Uid="EditGroupAddItemsButton" x:Name="AddItemsButton" Grid.Column="3" Padding="10" Margin="0,5,0,5"
+        Background="Transparent" BorderThickness="0" Click="AddItemsClick">
                             <FontIcon Glyph="&#xe710;" FontSize="15"/>
                         </Button>
                     </Grid>
 
                     <Grid Grid.Row="1" Margin="5,0,0,0" Padding="1" CornerRadius="5"  >
-                            <ListView x:Name="ExeListView" ScrollViewer.IsDeferredScrollingEnabled="True"     CanReorderItems="True" CanDragItems="True" DragEnter="ExeListView_DragEnter" Drop="ExeListView_Drop"   DragOver="ExeListView_DragOver" DragItemsCompleted="ExeListView_DragItemsCompleted" AllowDrop="True" SelectionChanged="ExeListView_SelectionChanged" Margin="0" SelectionMode="Single">
-                                <ListView.Resources>
-                                    <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
-                                </ListView.Resources>
-                                <ListView.ItemContainerStyle>
-                                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                                        <Setter Property="Background" Value="Transparent"/>
-                                        <Setter Property="CornerRadius" Value="5"/>
-                                        <Setter Property="Margin" Value="0,0,0,1" />
-                                        <Setter Property="Padding" Value="2,1,2,1" />
+                        <ListView x:Name="ExeListView" ScrollViewer.IsDeferredScrollingEnabled="True"     CanReorderItems="True" CanDragItems="True" DragEnter="ExeListView_DragEnter" Drop="ExeListView_Drop"   DragOver="ExeListView_DragOver" DragItemsCompleted="ExeListView_DragItemsCompleted" AllowDrop="True" SelectionChanged="ExeListView_SelectionChanged" Margin="0" SelectionMode="Single">
+                            <ListView.Resources>
+                                <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+                            </ListView.Resources>
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="CornerRadius" Value="5"/>
+                                    <Setter Property="Margin" Value="0,0,0,1" />
+                                    <Setter Property="Padding" Value="2,1,2,1" />
 
-                                    </Style>
-                                </ListView.ItemContainerStyle>
-                                <ListView.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="20,0,10,0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderThickness="1" CornerRadius="5">
-                                            <Grid HorizontalAlignment="Stretch" ColumnSpacing="5">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Orientation="Horizontal" Spacing="15" Padding="0,15,0,15" VerticalAlignment="Center">
-                                                    <Image Source="{Binding Icon}" Width="25" Height="25"/>
-                                                    <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center"/>
-                                                    <!-- Badge area: extensions place their elements here (slot "editor.item"), one copy per row. -->
-                                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="-7,0,0,0" Visibility="Collapsed"
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                            <ListView.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Padding="20,0,10,0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderThickness="1" CornerRadius="5">
+                                        <Grid HorizontalAlignment="Stretch" ColumnSpacing="5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal" Spacing="15" Padding="0,15,0,15" VerticalAlignment="Center">
+                                                <Image Source="{Binding Icon}" Width="25" Height="25"/>
+                                                <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center"/>
+                                                <!-- Badge area: extensions place their elements here (slot "editor.item"), one copy per row. -->
+                                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="-7,0,0,0" Visibility="Collapsed"
                                                                 DataContextChanged="ItemElements_DataContextChanged"
                                                                 Loaded="ItemElements_Loaded" Unloaded="ItemElements_Unloaded"/>
-                                                </StackPanel>
-                                                <Border Grid.Column="1" VerticalAlignment="Center" Padding="6,2" CornerRadius="3" BorderThickness="1"
+                                            </StackPanel>
+                                            <Border Grid.Column="1" VerticalAlignment="Center" Padding="6,2" CornerRadius="3" BorderThickness="1"
             MaxWidth="200" Visibility="{Binding ArgsVisibility}"
             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             ToolTipService.ToolTip="{Binding Args}">
-                                                    <TextBlock Text="{Binding ArgsBadgeText}" FontSize="10" Opacity="0.7"
+                                                <TextBlock Text="{Binding ArgsBadgeText}" FontSize="10" Opacity="0.7"
                    TextTrimming="CharacterEllipsis"/>
-                                                </Border>
-                                                <Border Grid.Column="2" VerticalAlignment="Center" Padding="6,2" CornerRadius="3" BorderThickness="1" Margin="0,0,15,0"
+                                            </Border>
+                                            <Border Grid.Column="2" VerticalAlignment="Center" Padding="6,2" CornerRadius="3" BorderThickness="1" Margin="0,0,15,0"
             Visibility="{Binding TypeVisibility}"
             Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                                                    <TextBlock Text="{Binding TypeLabel}" FontSize="10" Opacity="0.7"/>
-                                                </Border>
-                                                <Button Click="EditItem_Click" Padding="10" Background="Transparent" BorderThickness="0" Tag="{Binding}" Grid.Column="3" HorizontalAlignment="Right">
-                                                    <FontIcon Glyph="&#xe70f;" FontSize="12"/>
-                                                </Button>
-                                                <Button Click="RemoveItem_Click" Padding="10" Background="Transparent" BorderThickness="0" Tag="{Binding}" Grid.Column="4" HorizontalAlignment="Right">
-                                                    <FontIcon Glyph="&#xe711;" FontSize="12"/>
-                                                </Button>
-                                            </Grid>
+                                                <TextBlock Text="{Binding TypeLabel}" FontSize="10" Opacity="0.7"/>
+                                            </Border>
+                                            <Button Click="EditItem_Click" Padding="10" Background="Transparent" BorderThickness="0" Tag="{Binding}" Grid.Column="3" HorizontalAlignment="Right">
+                                                <FontIcon Glyph="&#xe70f;" FontSize="12"/>
+                                            </Button>
+                                            <Button Click="RemoveItem_Click" Padding="10" Background="Transparent" BorderThickness="0" Tag="{Binding}" Grid.Column="4" HorizontalAlignment="Right">
+                                                <FontIcon Glyph="&#xe711;" FontSize="12"/>
+                                            </Button>
+                                        </Grid>
 
-                                        </Border>
+                                    </Border>
 
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
                         <!-- Empty view -->
                         <StackPanel x:Name="EmptyState" Visibility="Collapsed" Spacing="6"    Margin="0,0,0,70"
                 HorizontalAlignment="Center" VerticalAlignment="Center">
                             <FontIcon Glyph="&#xF168;" FontSize="40" Opacity="0.4" HorizontalAlignment="Center"/>
-                            <TextBlock Text="No items yet" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                            <TextBlock Text="Drag apps, shortcuts or folders or groups here" FontSize="12" Opacity="0.7" HorizontalAlignment="Center"/>
+                            <TextBlock local:Loc.Uid="EditGroupNoItemsYet" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <TextBlock local:Loc.Uid="EditGroupDragAppsShortcutsOr" FontSize="12" Opacity="0.7" HorizontalAlignment="Center"/>
                             <Button Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center"
         Margin="0,10,0,0" Click="EmptyAdd_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xe710;" FontSize="14"/>
-                                    <TextBlock Text="Add"/>
+                                    <TextBlock local:Loc.Uid="EditGroupAdd"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
@@ -466,7 +489,7 @@
                    Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeDashArray="4 3"/>
                             <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <FontIcon Glyph="&#xE896;" FontSize="36" Foreground="{ThemeResource AccentFillColorDefaultBrush}"/>
-                                <TextBlock Text="Drop to add to this group" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                <TextBlock local:Loc.Uid="EditGroupDropToAddTo" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Grid>
                     </Grid>
@@ -487,8 +510,8 @@
                         <!-- Default (right) elements + the buttons -->
                         <StackPanel x:Name="FooterPanel" Grid.Column="1" Orientation="Horizontal" Spacing="8"
                                     VerticalAlignment="Center">
-                            <Button x:Name="CancelButton" Content="Cancel" MinWidth="90" Click="BackButton_Click" Style="{StaticResource DefaultButtonStyle}"/>
-                            <Button x:Name="CreateShortcutButton" Content="Save Changes" MinWidth="90" Click="CreateShortcut_Click" Style="{StaticResource AccentButtonStyle}"/>
+                            <Button x:Name="CancelButton" local:Loc.Uid="EditDlgCancelBtn" MinWidth="90" Click="BackButton_Click" Style="{StaticResource DefaultButtonStyle}"/>
+                            <Button local:Loc.Uid="EditGroupCreateShortcutButton" x:Name="CreateShortcutButton" MinWidth="90" Click="CreateShortcut_Click" Style="{StaticResource AccentButtonStyle}"/>
                         </StackPanel>
                     </Grid>
                 </StackPanel>

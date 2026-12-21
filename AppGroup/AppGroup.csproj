@@ -35,7 +35,6 @@
 		<None Remove="ExtensionSettingsPage.xaml" />
 		<None Remove="MainWindow.xaml" />
 		<None Remove="PopupWindow.xaml" />
-		<None Remove="SettingsDialog.xaml" />
 	</ItemGroup>
 	<PropertyGroup>
 		<RunMakePri>false</RunMakePri>
@@ -78,6 +77,16 @@
 			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 		</Content>
 		<Content Include="Assets\github_light.png">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<!-- UI languages. English is embedded in the exe so the app always has text; every other language is a
+	     Languages\<tag>.json that ships next to the exe (see Loc.cs). A new language is just a new file in Languages\. -->
+	<ItemGroup>
+		<EmbeddedResource Include="Languages\en.json" LogicalName="AppGroup.Languages.en.json" />
+		<Content Include="Languages\*.json" Exclude="Languages\en.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 		</Content>
@@ -167,11 +176,6 @@
 			<Generator>MSBuild:Compile</Generator>
 		</Page>
 	</ItemGroup>
-	<ItemGroup>
-		<Page Update="SettingsDialog.xaml">
-			<Generator>MSBuild:Compile</Generator>
-		</Page>
-	</ItemGroup>
 
 	<!-- Automatically set version from git tags (e.g., v1.3.0 -> 1.3.0) -->
 	<Target Name="SetVersionFromGitTag" BeforeTargets="PrepareForBuild">
@@ -193,6 +197,7 @@
 		<ProjectReference Include="..\GroupHotkeys.Extension\GroupHotkeys.Extension.csproj"         ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
 		<ProjectReference Include="..\HoverOpen.Extension\HoverOpen.Extension.csproj"               ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
 		<ProjectReference Include="..\NestedGroups.Extension\NestedGroups.Extension.csproj"         ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
+		<ProjectReference Include="..\NotificationBadges.Extension\NotificationBadges.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
 		<ProjectReference Include="..\RunningIndicator.Extension\RunningIndicator.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
 		<ProjectReference Include="..\ShowOnTray.Extension\ShowOnTray.Extension.csproj"             ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />
 		<ProjectReference Include="..\TaskbarSeparator.Extension\TaskbarSeparator.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionDll" />

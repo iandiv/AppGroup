@@ -57,11 +57,10 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
                 <!-- The Update button, or the download progress while it downloads: filled by BuildUpdate() -->
                 <ContentControl x:Name="UpdateHost" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed"/>
-                <ToggleSwitch x:Name="EnableToggle" OnContent="" OffContent="" MinWidth="0"
-                              VerticalAlignment="Center" AutomationProperties.Name="Enabled"
+                <ToggleSwitch local:Loc.Uid="ExtSettingsEnableToggle" x:Name="EnableToggle" OnContent="" OffContent="" MinWidth="0"
+                              VerticalAlignment="Center"
                               Toggled="EnableToggle_Toggled"/>
-                <Button Background="Transparent" BorderThickness="0" Padding="8" VerticalAlignment="Center"
-                        AutomationProperties.Name="More options">
+                <Button local:Loc.Uid="ExtSettingsMoreOptions" Background="Transparent" BorderThickness="0" Padding="8" VerticalAlignment="Center">
                     <FontIcon Glyph="&#xe712;" FontSize="17">
                         <FontIcon.RenderTransform>
                             <RotateTransform Angle="90" CenterX="9.5" CenterY="8.5"/>
@@ -69,7 +68,7 @@
                     </FontIcon>
                     <Button.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
-                            <MenuFlyoutItem x:Name="UninstallItem" Text="Uninstall" Click="Uninstall_Click">
+                            <MenuFlyoutItem local:Loc.Uid="ExtSettingsUninstallItem" x:Name="UninstallItem" Click="Uninstall_Click">
                                 <MenuFlyoutItem.Icon>
                                     <FontIcon Glyph="&#xE74D;"/>
                                 </MenuFlyoutItem.Icon>
@@ -83,8 +82,8 @@
         <!-- Tabs: no IsSelected here. UpdateTabs() removes empty tabs and selects the first one. -->
         <SelectorBar Grid.Row="1" x:Name="Tabs" Margin="26,0,30,0"
                      SelectionChanged="Tabs_SelectionChanged">
-            <SelectorBarItem x:Name="SettingsTab" Text="Settings"/>
-            <SelectorBarItem x:Name="ChangelogTab" Text="Changelog"/>
+            <SelectorBarItem local:Loc.Uid="ExtSettingsSettingsTab" x:Name="SettingsTab"/>
+            <SelectorBarItem local:Loc.Uid="ExtSettingsChangelogTab" x:Name="ChangelogTab"/>
         </SelectorBar>
 
         <Grid Grid.Row="2">

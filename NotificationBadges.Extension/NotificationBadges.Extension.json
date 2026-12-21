@@ -1,0 +1,43 @@
+{
+  "id": "NotificationBadges",
+  "name": "Notification Badges",
+  "description": "Badge on pinned groups, and a dot on the app in the popup, when an app in the group has notifications",
+  "version": "1.0.0",
+  "author": "shawnm07",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-18",
+      "changes": [
+        "Shows a red count badge on pinned groups and a red dot on an app in the popup when an app in the group has notifications",
+        "Separate switches for the taskbar badge and the popup dot"
+      ]
+    }
+  ],
+  "iconGlyph": "\uF2A3",
+  "contract": 2,
+  "activation": "startup",
+  "handles": [],
+  "decorates": [ "popup.item" ],
+  "observes": [ "popup.item.click" ],
+  "settings": [
+    {
+      "key": "taskbarBadges",
+      "type": "toggle",
+      "label": "Taskbar badges",
+      "description": "Show a red count badge on pinned groups",
+      "default": true,
+      "category": "Badges",
+      "row": "kinds"
+    },
+    {
+      "key": "popupDots",
+      "type": "toggle",
+      "label": "Popup dots",
+      "description": "Show a red dot on an app's icon in the popup",
+      "default": true,
+      "category": "Badges",
+      "row": "kinds"
+    }
+  ]
+}

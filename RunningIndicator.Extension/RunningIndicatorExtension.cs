@@ -39,7 +39,7 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
 
     private static readonly ItemBadge Dot = new("auto");
 
-    private sealed record Win(IntPtr Hwnd, string Path, string? Aumid);
+    private sealed record Win(IntPtr Hwnd, string Path, string? Aumid, string? ProcAumid = null);   // ProcAumid: the owning process's package identity (packaged desktop apps)
     private sealed record LinkInfo(string? Target, string? Args, string? Aumid)
     {
         // A browser app window (PWA): it shares the browser's exe, so only its own AUMID may match.
@@ -82,9 +82,20 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
 
     private static bool Matches(LinkInfo info, Win w)
     {
-        if (info.Aumid != null && string.Equals(info.Aumid, w.Aumid, StringComparison.OrdinalIgnoreCase)) return true;
+        if (info.Aumid != null)
+        {
+            if (string.Equals(info.Aumid, w.Aumid, StringComparison.OrdinalIgnoreCase) || string.Equals(info.Aumid, w.ProcAumid, StringComparison.OrdinalIgnoreCase)) return true;
+            if (SamePackage(info.Aumid, w.ProcAumid)) return true;   // a packaged app whose window belongs to another app id of the same package
+        }
         if (info.IsBrowserApp) return false;
         return info.Target != null && w.Path.Equals(info.Target, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool SamePackage(string a, string? b)
+    {
+        if (b == null) return false;
+        int i = a.IndexOf('!'), j = b.IndexOf('!');
+        return i > 0 && j > 0 && string.Equals(a[..i], b[..j], StringComparison.OrdinalIgnoreCase);   // PackageFamilyName!AppId
     }
 
     // ── shortcut info (cached until the .lnk changes) ──
@@ -136,7 +147,7 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
     // Per window: the process image path and the AUMID are looked up once and kept while the window lives (a scan that
     // does not see a window drops it). A window with no AUMID is asked again every AumidRetryMs, because an app can set
     // it after its window appears, so a window younger than AumidYoungMs is asked on every scan; refreshAumid (a user click) asks again at once.
-    private sealed class WinCache { public uint Pid; public string Path = ""; public string? Aumid; public long AumidAt = -1, FirstSeen; public int Gen; }
+    private sealed class WinCache { public uint Pid; public string Path = ""; public string? Aumid; public long AumidAt = -1, FirstSeen; public int Gen; public string? ProcAumid; public bool ProcTried; }
     private const int AumidRetryMs = 5000, AumidYoungMs = 3000;
     private readonly Dictionary<IntPtr, WinCache> _winCache = new();   // under _winsLock
     private int _winGen;
@@ -172,7 +183,8 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
                 c.Gen = gen;
                 if (needAumid && c.Aumid == null && (refreshAumid || c.AumidAt < 0 || nowMs - c.FirstSeen < AumidYoungMs || nowMs - c.AumidAt >= AumidRetryMs))
                 { c.Aumid = AumidOfWindow(h); c.AumidAt = nowMs; }
-                list.Add(new Win(h, c.Path, needAumid ? c.Aumid : null));
+                if (needAumid && !c.ProcTried) { c.ProcAumid = AumidOfProcess(c.Pid); c.ProcTried = true; }   // never changes for a process
+                list.Add(new Win(h, c.Path, needAumid ? c.Aumid : null, needAumid ? c.ProcAumid : null));
             }
             catch { }
             return true;
@@ -230,6 +242,15 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
         var iid = IidPropertyStore;
         return SHGetPropertyStoreFromParsingName(path, IntPtr.Zero, 0, ref iid, out var ps) == 0 ? ReadAumid(ps) : null;
     }
+    // A packaged desktop app (e.g. a WinUI 3 app) has its own process and sets no AUMID on its windows: its AUMID is the process's package identity.
+    // Not packaged (or ApplicationFrameHost) = null, so this only adds matches.
+    private static string? AumidOfProcess(uint pid)
+    {
+        var h = OpenProcess(0x1000, false, (int)pid);
+        if (h == IntPtr.Zero) return null;
+        try { uint n = 130; var sb = new StringBuilder((int)n); return GetApplicationUserModelId(h, ref n, sb) == 0 ? sb.ToString() : null; }
+        finally { CloseHandle(h); }
+    }
 
     // ── running indicator on pinned group icons ──
     // While an app of a taskbar-pinned group runs, a small click-through window is drawn over the bottom of the group's
@@ -281,7 +302,7 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
     private int _windowsChanged;              // set by WinEvent hook on window show/hide/destroy/cloak
     private readonly Dictionary<string, (DateTime Stamp, string? Aumid)> _pinAumid = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, PinnedGroup> _groups = new(StringComparer.OrdinalIgnoreCase);
-    private string? _uwpSig;
+    private string? _uwpSig, _pkgSig;
     private string? _cfgFile; private DateTime _cfgStamp; private string? _buttonSig;
     private bool _incomplete; private long _retryAt; private string? _groupSig;   // a member could not be resolved yet: re-read the groups every 2 s
     private Dictionary<string, List<LinkInfo>> _groupMembers = new(StringComparer.OrdinalIgnoreCase);
@@ -469,7 +490,9 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
 
         var uwp = string.Join(", ", wins.Where(w => Path.GetFileName(w.Path).Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase))
                                         .Select(w => w.Aumid ?? "(none)").OrderBy(a => a));
-        if (uwp != _uwpSig) { _uwpSig = uwp; Log("Store app windows (AUMID): " + (uwp.Length == 0 ? "-" : uwp)); }   // compare with the group's member AUMID if a Store app is not detected
+        if (uwp != _uwpSig) { _uwpSig = uwp; Log("Store app windows (AUMID): " + (uwp.Length == 0 ? "-" : uwp)); }
+        var pkg = string.Join(", ", wins.Where(w => w.ProcAumid != null).Select(w => $"{Path.GetFileName(w.Path)} win={w.Aumid ?? "(none)"} proc={w.ProcAumid}").OrderBy(a => a));
+        if (pkg != _pkgSig) { _pkgSig = pkg; Log("Packaged app windows: " + (pkg.Length == 0 ? "-" : pkg)); }   // compare with the group's member AUMID   // compare with the group's member AUMID if a Store app is not detected
 
         foreach (var (name, g) in _groups)
         {
@@ -1092,7 +1115,7 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
                 res[name] = members;
             }
             var sum = string.Join(", ", res.Select(kv => $"{kv.Key}={kv.Value.Count}"));
-            if (sum != _groupSig) { _groupSig = sum; Log($"groups read (members resolved): {sum}{(incomplete ? " [some unresolved, retrying]" : "")}"); }
+            if (sum != _groupSig) { _groupSig = sum; foreach (var (gn, ms) in res) foreach (var m in ms) Log($"group '{gn}' member: aumid={m.Aumid ?? "-"} target={m.Target ?? "-"}"); Log($"groups read (members resolved): {sum}{(incomplete ? " [some unresolved, retrying]" : "")}"); }
             _incomplete = incomplete;
             return res;
         }
@@ -1127,6 +1150,7 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool QueryFullProcessImageName(IntPtr h, uint flags, StringBuilder sb, ref int size);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr hProcess, ref uint length, StringBuilder id);
     [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT pv);
     [DllImport("shell32.dll")]
     static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore? ppv);

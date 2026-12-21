@@ -9,11 +9,9 @@ using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using File = System.IO.File;
 
-namespace AppGroup
-{
-    public class JsonConfigHelper
-    {
-     
+namespace AppGroup {
+    public class JsonConfigHelper {
+
         public static string FindGroupNameByKey(int key) {
             try {
                 string json = File.ReadAllText(GetDefaultConfigPath());
@@ -50,19 +48,15 @@ namespace AppGroup
             throw new Exception($"No key found for groupName '{groupName}'");
         }
 
-        public static string ReadJsonFromFile(string filePath)
-        {
-            try
-            {
-                if (!System.IO.File.Exists(filePath))
-                {
+        public static string ReadJsonFromFile(string filePath) {
+            try {
+                if (!System.IO.File.Exists(filePath)) {
                     throw new FileNotFoundException($"JSON configuration file not found at: {filePath}");
                 }
 
                 return System.IO.File.ReadAllText(filePath);
             }
-            catch (Exception ex)
-            {
+            catch (Exception ex) {
                 throw new Exception($"Error reading JSON file: {ex.Message}", ex);
             }
         }
@@ -81,19 +75,15 @@ namespace AppGroup
                 return 1;
             }
         }
-        public static async Task<string> ReadJsonFromFileAsync(string filePath)
-        {
-            try
-            {
-                if (!System.IO.File.Exists(filePath))
-                {
+        public static async Task<string> ReadJsonFromFileAsync(string filePath) {
+            try {
+                if (!System.IO.File.Exists(filePath)) {
                     throw new FileNotFoundException($"JSON configuration file not found at: {filePath}");
                 }
 
                 return await System.IO.File.ReadAllTextAsync(filePath);
             }
-            catch (Exception ex)
-            {
+            catch (Exception ex) {
                 throw new Exception($"Error reading JSON file: {ex.Message}", ex);
             }
         }
@@ -105,8 +95,8 @@ namespace AppGroup
             return Path.Combine(appDataPath, fileName);
         }
 
-        public static void AddGroupToJson(string filePath, int groupId, string groupName, bool groupHeader, string groupIcon, int groupCol, bool showLabels, int labelSize, string labelPosition, string headerPosition, string layout, bool showOnTray, string sortMode, Dictionary<string, (string tooltip, string args, string icon)> paths, string iconSize = "Normal", bool openDirectly = true) {
-        //public static void AddGroupToJson(string filePath, int groupId, string groupName, bool groupHeader, string groupIcon, int groupCol, bool showLabels, int labelSize, string labelPosition, string headerPosition, string layout, bool showOnTray, Dictionary<string, (string tooltip, string args, string icon)> paths) {
+        public static void AddGroupToJson(string filePath, int groupId, string groupName, bool groupHeader, string groupIcon, int groupCol, bool showLabels, int labelSize, string labelPosition, string headerPosition, string layout, bool showOnTray, string sortMode, Dictionary<string, (string tooltip, string args, string icon)> paths, string iconSize = "Normal", bool openDirectly = true, bool showTooltips = true, bool showEditButton = true) {
+            //public static void AddGroupToJson(string filePath, int groupId, string groupName, bool groupHeader, string groupIcon, int groupCol, bool showLabels, int labelSize, string labelPosition, string headerPosition, string layout, bool showOnTray, Dictionary<string, (string tooltip, string args, string icon)> paths) {
             try {
                 string directory = Path.GetDirectoryName(filePath);
                 if (!Directory.Exists(directory)) {
@@ -140,7 +130,9 @@ namespace AppGroup
               { "showOnTray", showOnTray },
                 { "sortMode", sortMode },
                 { "iconSize", iconSize },
-                { "openDirectly", openDirectly }
+                { "openDirectly", openDirectly },
+                { "showTooltips", showTooltips },
+                { "showEditButton", showEditButton }
         };
                 jsonObject[groupId.ToString()] = newGroup;
                 System.IO.File.WriteAllText(filePath, JsonSerializer.Serialize(jsonObject, new JsonSerializerOptions { WriteIndented = true }));
@@ -178,7 +170,7 @@ namespace AppGroup
                 string groupFolderPath = Path.Combine(groupsFolder, groupName);
 
                 if (Directory.Exists(groupFolderPath)) {
-                    Directory.Delete(groupFolderPath, true); 
+                    Directory.Delete(groupFolderPath, true);
                 }
             }
             catch (Exception ex) {
@@ -186,7 +178,7 @@ namespace AppGroup
             }
         }
 
-      
+
         public static void DuplicateGroupInJson(string filePath, int groupId) {
             try {
                 string jsonContent = ReadJsonFromFile(filePath);
@@ -282,19 +274,10 @@ namespace AppGroup
                                 }
 
                                 string args = pathEntry.Value?["args"]?.GetValue<string>() ?? string.Empty;
-                                allTasks.Add(Task.Run(() =>
-                                {
+                                allTasks.Add(Task.Run(() => {
 
-                                    // CMD wrapper
                                     try {
-                                        ProcessStartInfo psi = new ProcessStartInfo {
-                                            FileName = "cmd.exe",
-                                            Arguments = $"/c start \"\" \"{path}\" {args}",
-                                            UseShellExecute = true,
-                                            WindowStyle = ProcessWindowStyle.Hidden
-                                        };
-                                        Process process = Process.Start(psi);
-                                        process?.Close();
+                                        AppLauncher.Launch(path, args);
                                     }
                                     catch (Exception ex) {
                                         Debug.WriteLine($"Failed to launch {path}: {ex.Message}");

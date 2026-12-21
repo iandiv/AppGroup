@@ -5,6 +5,7 @@ Thanks for helping. This page covers how to get an extension listed in **Browse*
 - **Found a bug or want a feature?** Open a [GitHub Issue](https://github.com/iandiv/AppGroup/issues).
 - **Have a question or an idea to discuss?** Use [GitHub Discussions](https://github.com/iandiv/AppGroup/discussions).
 - **Want to write an extension?** Read the [AGX Developer Guide](AGX_DEVELOPER_GUIDE.md) first. This page only covers the submission process; the technical rules are in the guide's [Submit to Browse](AGX_DEVELOPER_GUIDE.md#submit-to-browse) section.
+- **Want to translate AppGroup?** No code needed. Each language is one JSON file. See [CONTRIBUTING-translations.md](CONTRIBUTING-translations.md).
 
 ## Submit an extension to Browse
 

@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RunningIndicator.Extension"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GroupHotkeys.Extension", "GroupHotkeys.Extension\GroupHotkeys.Extension.csproj", "{2EC190F6-D7A5-47F9-9142-A9A217D510B2}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NotificationBadges.Extension", "NotificationBadges.Extension\NotificationBadges.Extension.csproj", "{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|ARM64 = Debug|ARM64
@@ -145,6 +147,18 @@ Global
 		{2EC190F6-D7A5-47F9-9142-A9A217D510B2}.Release|x64.Build.0 = Release|Any CPU
 		{2EC190F6-D7A5-47F9-9142-A9A217D510B2}.Release|x86.ActiveCfg = Release|Any CPU
 		{2EC190F6-D7A5-47F9-9142-A9A217D510B2}.Release|x86.Build.0 = Release|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Debug|ARM64.ActiveCfg = Debug|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Debug|ARM64.Build.0 = Debug|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Debug|x64.Build.0 = Debug|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Debug|x86.Build.0 = Debug|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Release|ARM64.ActiveCfg = Release|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Release|ARM64.Build.0 = Release|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Release|x64.ActiveCfg = Release|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Release|x64.Build.0 = Release|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Release|x86.ActiveCfg = Release|Any CPU
+		{83CA3342-D7FA-9D5D-C3AE-D6DACE894F49}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

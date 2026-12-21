@@ -13,8 +13,8 @@ internal static class ExtensionDialogs {
         Func<ExtPackageInfo, IProgress<(int Percent, string Text)>, Task<CustomDialog.DialogOutcome>> install) {
         var pkg = ExtensionManager.ReadPackage(agxPath);
         if (pkg == null) {   // invalid package: nothing is installed
-            await CustomDialog.ShowAsync(xamlRoot, "Install failed",
-                CustomDialog.Hero("\uE783", "critical", "This file is not a valid extension package."),
+            await CustomDialog.ShowAsync(xamlRoot, Loc.T("ExtInstallFailed"),
+                CustomDialog.Hero("\uE783", "critical", Loc.T("ExtNotValidPackage")),
                 null, "OK", card: false);
             return false;
         }
@@ -22,11 +22,11 @@ internal static class ExtensionDialogs {
         try {
             string? current = ExtensionManager.InstalledVersion(pkg.Id);
             bool update = current != null;
-            string newVer = string.IsNullOrEmpty(pkg.Version) ? "unknown" : pkg.Version;
-            string curVer = update && !string.IsNullOrEmpty(current) ? current! : "unknown";
+            string newVer = string.IsNullOrEmpty(pkg.Version) ? Loc.T("ExtUnknownVersion") : pkg.Version;
+            string curVer = update && !string.IsNullOrEmpty(current) ? current! : Loc.T("ExtUnknownVersion");
 
             string sub = !string.IsNullOrEmpty(pkg.Description) ? pkg.Description
-                : update ? "Your settings will be kept." : "Add this extension to AppGroup.";
+                : update ? Loc.T("ExtSubUpdate") : Loc.T("ExtSubInstall");
 
             var body = new StackPanel { Spacing = 12, Margin = new Thickness(0, 0, 12, 0) };   // right margin keeps text clear of the scrollbar
             body.Children.Add(CustomDialog.Hero(update ? "\uE895" : "\uE896", "accent", pkg.Name, sub,
@@ -38,7 +38,7 @@ internal static class ExtensionDialogs {
             bool hasAuthor = !string.IsNullOrWhiteSpace(pkg.Author);
             if (hasAuthor) {
                 var by = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-                by.Children.Add(new TextBlock { Text = "Author:", FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+                by.Children.Add(new TextBlock { Text = Loc.T("ExtAuthorLabel"), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
                 if (hasSite)
                     by.Children.Add(new HyperlinkButton {
                         Content = pkg.Author,
@@ -62,7 +62,7 @@ internal static class ExtensionDialogs {
             // Where this extension's updates come from. The package declares it and decides it for every later update,
             // so the user sees it before trusting. Changing it between versions is called out.
             var source = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-            source.Children.Add(new TextBlock { Text = "Updates come from", FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+            source.Children.Add(new TextBlock { Text = Loc.T("ExtUpdatesComeFrom"), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
             source.Children.Add(new HyperlinkButton {
                 Content = "github.com/" + pkg.Repo,
                 NavigateUri = new Uri("https://github.com/" + pkg.Repo),
@@ -73,7 +73,7 @@ internal static class ExtensionDialogs {
             string? oldRepo = update ? ExtensionManager.Get(pkg.Id)?.Repo : null;
             if (oldRepo != null && !oldRepo.Equals(pkg.Repo, StringComparison.OrdinalIgnoreCase))
                 body.Children.Add(new TextBlock {
-                    Text = $"This version moves updates from github.com/{oldRepo} to github.com/{pkg.Repo}.",
+                    Text = Loc.T("ExtRepoMoves", oldRepo, pkg.Repo),
                     FontSize = 12,
                     TextWrapping = TextWrapping.Wrap,
                     HorizontalAlignment = HorizontalAlignment.Center,
@@ -83,11 +83,11 @@ internal static class ExtensionDialogs {
 
             // What the extension asks the host to wire up, read from its manifest. An update marks what the installed version did not have.
             if (pkg.Capabilities is { Length: > 0 } caps) {
-                body.Children.Add(new TextBlock { Text = "This extension", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                body.Children.Add(new TextBlock { Text = Loc.T("ExtThisExtension"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
                 var known = update ? ExtensionManager.Get(pkg.Id)?.Capabilities ?? Array.Empty<string>() : Array.Empty<string>();
                 foreach (var c in caps) {
                     bool isNew = update && !known.Contains(c);
-                    var line = new TextBlock { Text = "\u2022  " + c + (isNew ? "  (new in this version)" : ""), FontSize = 12, TextWrapping = TextWrapping.Wrap };
+                    var line = new TextBlock { Text = "\u2022  " + c + (isNew ? "  " + Loc.T("ExtNewInVersion") : ""), FontSize = 12, TextWrapping = TextWrapping.Wrap };
                     if (isNew) line.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCautionBrush"];
                     body.Children.Add(line);
                 }
@@ -96,7 +96,7 @@ internal static class ExtensionDialogs {
             // Shows only the changelog entry of the version being installed; nothing if it has none.
             var changes = ExtensionManager.ChangesFor(pkg.Changelog ?? Array.Empty<ChangelogEntry>(), pkg.Version);
             if (changes.Count > 0) {
-                body.Children.Add(new TextBlock { Text = "What's new", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+                body.Children.Add(new TextBlock { Text = Loc.T("ExtWhatsNew"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
                 // One entry is just "the version being installed", so its heading is left out. Several entries need their headings.
                 body.Children.Add(BuildChangelog(changes, showVersions: changes.Count > 1));
             }
@@ -108,9 +108,9 @@ internal static class ExtensionDialogs {
                 MaxHeight = Math.Max(200, Math.Min(420, xamlRoot.Size.Height - 280))
             };
 
-            return await CustomDialog.ShowAsync(xamlRoot, update ? "Update Extension" : "Install Extension",
-                scroll, "Cancel", update ? "Update" : "Install", card: false, onConfirm: p => install(pkg, p),
-                consentText: "I trust this extension and its author. Extensions run inside AppGroup with full access.");
+            return await CustomDialog.ShowAsync(xamlRoot, update ? Loc.T("ExtDlgUpdateTitle") : Loc.T("ExtDlgInstallTitle"),
+                scroll, Loc.T("DialogCancel"), update ? Loc.T("ExtUpdate") : Loc.T("ExtInstall"), card: false, onConfirm: p => install(pkg, p),
+                consentText: Loc.T("ExtConsent"));
         }
         finally {
             try { if (pkg.IconPath != null) File.Delete(pkg.IconPath); } catch { }
@@ -119,9 +119,9 @@ internal static class ExtensionDialogs {
 
     public static Task<bool> ConfirmUninstallAsync(XamlRoot xamlRoot, ExtensionEntry e,
         Func<IProgress<(int Percent, string Text)>, Task<CustomDialog.DialogOutcome>> uninstall) {
-        var content = CustomDialog.Hero("\uE74D", "critical", $"Remove {e.Name}?",
-"The extension and its settings will be removed.", imagePath: e.IconPath, iconGlyph: e.IconGlyph);
-        return CustomDialog.ShowAsync(xamlRoot, "Uninstall Extension", content, "Cancel", "Uninstall",
+        var content = CustomDialog.Hero("\uE74D", "critical", Loc.T("ExtRemoveQuestion", e.Name),
+Loc.T("ExtRemoveBody"), imagePath: e.IconPath, iconGlyph: e.IconGlyph);
+        return CustomDialog.ShowAsync(xamlRoot, Loc.T("ExtUninstallTitle"), content, Loc.T("DialogCancel"), Loc.T("ExtUninstall"),
             card: false, onConfirm: uninstall);
     }
 

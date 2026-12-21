@@ -1,0 +1,23 @@
+name: Check translations
+
+on:
+  pull_request:
+    paths:
+      - "AppGroup/Languages/**"
+      - "tools/check_languages.py"
+  push:
+    branches: [main]
+    paths:
+      - "AppGroup/Languages/**"
+      - "tools/check_languages.py"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate language files
+        run: python tools/check_languages.py AppGroup/Languages

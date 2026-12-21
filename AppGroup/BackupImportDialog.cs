@@ -91,9 +91,9 @@ namespace AppGroup {
         </ListView.ItemTemplate>
     </ListView>
     <Grid Grid.Row='1'>
-        <CheckBox x:Name='SelectAllCheckBox' Content='Select all' MinWidth='0'
+        <CheckBox x:Name='SelectAllCheckBox' Content='' MinWidth='0'
                   IsChecked='True' HorizontalAlignment='Left' VerticalAlignment='Center'/>
-        <Button x:Name='ImportButton' Content='Import' MinWidth='90' HorizontalAlignment='Right'
+        <Button x:Name='ImportButton' Content='' MinWidth='90' HorizontalAlignment='Right'
                 Style='{StaticResource AccentButtonStyle}'/>
     </Grid>
 </Grid>";
@@ -104,8 +104,8 @@ namespace AppGroup {
 
         public bool ImportConfirmed { get; private set; }
 
-        public BackupImportDialog(List<BackupGroupPreviewItem> items, string title = "Import from Backup") {
-            _title = title;
+        public BackupImportDialog(List<BackupGroupPreviewItem> items, string title = null) {
+            _title = title ?? Loc.T("ImportDialogTitle");
             _items = new ObservableCollection<BackupGroupPreviewItem>(items);
         }
 
@@ -120,6 +120,8 @@ namespace AppGroup {
             var list = (ListView)body.FindName("GroupListView");
             var selectAll = (CheckBox)body.FindName("SelectAllCheckBox");
             var importButton = (Button)body.FindName("ImportButton");
+            selectAll.Content = Loc.T("ImportSelectAll");
+            importButton.Content = Loc.T("ImportButton");
             list.ItemsSource = _items;
 
             void Sync() {

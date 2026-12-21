@@ -26,11 +26,12 @@ namespace AppGroup {
 
         // Plain message with an OK button (used for errors). Shown with a critical Hero like the other dialogs.
         public DialogWindow(string title, string message)
-            : this(title, CustomDialog.Hero("\uE783", "critical", message), null, "OK", card: false) { }
+            : this(title, CustomDialog.Hero("\uE783", "critical", message), null, Loc.T("DialogOK"), card: false) { }
 
         // body: any element, e.g. CustomDialog.Hero(...). cancelText/confirmText: null or empty hides that button.
         public DialogWindow(string title, UIElement body, string? cancelText, string? confirmText, bool card = false) {
             InitializeComponent();
+            Loc.FollowDirection(Root);
             this.Title = title;
 
             Root.RequestedTheme = SettingsHelper.GetCurrentSettings().AppTheme switch {

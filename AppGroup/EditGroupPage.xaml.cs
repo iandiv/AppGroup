@@ -72,6 +72,12 @@ namespace AppGroup {
         public string? Path { get; init; }
         public string? Aumid { get; init; }
         public string Source { get; init; }
+        public string SourceText => Source switch {
+            "App" => Loc.T("EditDlgSrcApp"),
+            "Control Panel" => Loc.T("EditDlgCatControlPanel"),
+            "Store app" => Loc.T("EditDlgSrcStore"),
+            _ => Source
+        };
         public string SearchText { get; init; }
         public bool IconStarted { get; set; }
 
@@ -150,9 +156,9 @@ namespace AppGroup {
         </GridView.ItemTemplate>
     </GridView>
        <Grid>
-        <CheckBox x:Name='SelectAll' Content='Select all' MinWidth='0'
+        <CheckBox x:Name='SelectAll' MinWidth='0'
                   HorizontalAlignment='Left' VerticalAlignment='Center'/>
-        <Button x:Name='AddButton' Content='Add' MinWidth='90' HorizontalAlignment='Right'
+        <Button x:Name='AddButton'  MinWidth='90' HorizontalAlignment='Right'
                 IsEnabled='False' Style='{StaticResource AccentButtonStyle}'/>
     </Grid>
 </StackPanel>";
@@ -183,7 +189,7 @@ namespace AppGroup {
                 }
 
                 if (picks.Count == 0) {
-                    await ShowDialog("Add Group", "No other groups available to add.");
+                    await ShowDialog(Loc.T("EditDlgAddGroupTitle"), Loc.T("EditDlgNoGroups"));
                     return;
                 }
 
@@ -193,6 +199,8 @@ namespace AppGroup {
                 var addButton = (Button)pickerRoot.FindName("AddButton");
                 grid.ItemsSource = picks;
 
+                selectAll.Content = Loc.T("EditDlgSelectAll");
+                addButton.Content = Loc.T("EditDlgAdd");
                 bool add = false;
 
                 grid.SelectionChanged += (_, _) => {
@@ -211,7 +219,7 @@ namespace AppGroup {
                 };
 
                 await AppGroup.CustomDialog.ShowAsync(      // fully qualified: the page has a field named CustomDialog
-                    this.XamlRoot, "Add Group", pickerRoot, null, null, card: false);
+                    this.XamlRoot, Loc.T("EditDlgAddGroupTitle"), pickerRoot, null, null, card: false);
                 if (!add || grid.SelectedItems.Count == 0) return;
 
                 foreach (GroupPick g in grid.SelectedItems.Cast<GroupPick>()) {
@@ -231,7 +239,7 @@ namespace AppGroup {
                 RefreshListViewState();
             }
             catch (Exception ex) {
-                await ShowDialog("Error", $"An error occurred: {ex.Message}");
+                await ShowDialog(Loc.T("DialogError"), Loc.T("BackupErrorOccurred", ex.Message));
             }
         }
         public record EditGroupNavArgs(MainWindow Owner, int GroupId, bool FromHome = false);
@@ -245,7 +253,8 @@ namespace AppGroup {
             ExeListView.ItemsSource = ExeFiles;
             ExeFiles.CollectionChanged += (_, _) => { if (_bulkAdding) return; UpdateEmptyState(); UpdateSingleFolderInfo(); };
             UpdateEmptyState();
-            ApplicationCount.Text = "Item";
+            ApplicationCount.Text = Loc.T("EditDlgItemLabel");
+            TooltipTextBox.PlaceholderText = Loc.T("EditDlgEnterTitle");
         }
         private void OnExtFaulted(string id) => DispatcherQueue.TryEnqueue(() => { _elementHost.RemoveFor(id); RefreshItemElements(); });
         protected override void OnNavigatedTo(NavigationEventArgs e) {
@@ -314,7 +323,7 @@ namespace AppGroup {
         }
 
         private List<ExeFileModel> GetDisplayOrderedExeFiles() {
-            bool alphabetical = (SortModeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() == "Alphabetical";
+            bool alphabetical = TagOf(SortModeComboBox) == "Alphabetical";
             return alphabetical
                 ? ExeFiles.OrderBy(f => f.FileName, StringComparer.OrdinalIgnoreCase).ToList()
                 : ExeFiles.ToList();
@@ -322,7 +331,7 @@ namespace AppGroup {
         private void ApplyExeListDisplay() {
             if (ExeListView == null || SortModeComboBox == null) return;   // guard: may fire during InitializeComponent
 
-            bool alphabetical = (SortModeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() == "Alphabetical";
+            bool alphabetical = TagOf(SortModeComboBox) == "Alphabetical";
             ExeListView.CanReorderItems = !alphabetical;
             ExeListView.ItemsSource = alphabetical
                 ? ExeFiles.OrderBy(f => f.FileName, StringComparer.OrdinalIgnoreCase).ToList()
@@ -341,7 +350,7 @@ namespace AppGroup {
         private void ExeListView_DragEnter(object sender, DragEventArgs e) {
             if (!IsExternalDrag(e)) return;          // internal reorder: leave it alone
             e.AcceptedOperation = DataPackageOperation.Copy | DataPackageOperation.Link;
-            e.DragUIOverride.Caption = "Add to group";
+            e.DragUIOverride.Caption = Loc.T("EditDlgDragAdd");
             DragOverlay.Visibility = Visibility.Visible;
             EmptyState.Visibility = Visibility.Collapsed;
         }
@@ -349,7 +358,7 @@ namespace AppGroup {
         private void ExeListView_DragOver(object sender, DragEventArgs e) {
             if (!IsExternalDrag(e)) return;
             e.AcceptedOperation = DataPackageOperation.Copy | DataPackageOperation.Link;
-            e.DragUIOverride.Caption = "Add to group";
+            e.DragUIOverride.Caption = Loc.T("EditDlgDragAdd");
         }
 
         private void ListHost_DragLeave(object sender, DragEventArgs e) {
@@ -661,9 +670,7 @@ namespace AppGroup {
             ApplyExeListDisplay();
             lastSelectedItem = GroupColComboBox.SelectedItem as string;
 
-            ApplicationCount.Text = ExeListView.Items.Count > 1
-                ? ExeListView.Items.Count + " Items"
-                : ExeListView.Items.Count == 1 ? "1 Item" : "";
+            ApplicationCount.Text = ItemCountText(ExeListView.Items.Count);
 
             _updatingCombos = true;   // no redraws while the boxes are refilled
             try {
@@ -748,16 +755,16 @@ namespace AppGroup {
             <ColumnDefinition Width='*'/>
             <ColumnDefinition Width='Auto'/>
         </Grid.ColumnDefinitions>
-        <TextBox x:Name='Search' PlaceholderText='Search' VerticalAlignment='Center'/>
-        <Button x:Name='BrowseButton' Grid.Column='1' Content='Browse...' VerticalAlignment='Center'>
+        <TextBox x:Name='Search' VerticalAlignment='Center'/>
+        <Button x:Name='BrowseButton' Grid.Column='1' VerticalAlignment='Center'>
             <Button.Flyout>
                 <MenuFlyout Placement='BottomEdgeAlignedRight'>
-                    <MenuFlyoutItem Text='Files'>
+                    <MenuFlyoutItem>
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph='&#xe8a5;'/>
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
-                    <MenuFlyoutItem Text='Folder'>
+                    <MenuFlyoutItem>
                         <MenuFlyoutItem.Icon>
                             <FontIcon Glyph='&#xe8b7;'/>
                         </MenuFlyoutItem.Icon>
@@ -772,18 +779,18 @@ namespace AppGroup {
             <ColumnDefinition Width='Auto'/>
         </Grid.ColumnDefinitions>
         <SelectorBar x:Name='Tabs'>
-            <SelectorBarItem x:Name='AppsTab' Text='Apps' IsSelected='True'/>
-            <SelectorBarItem x:Name='GroupsTab' Text='Groups'/>
-            <SelectorBarItem x:Name='PlacesTab' Text='Places'/>
+            <SelectorBarItem x:Name='AppsTab' IsSelected='True'/>
+            <SelectorBarItem x:Name='GroupsTab'/>
+            <SelectorBarItem x:Name='PlacesTab'/>
         </SelectorBar>
         <ComboBox x:Name='Category' Grid.Column='1' MinWidth='140' VerticalAlignment='Center' SelectedIndex='0'>
-            <ComboBoxItem Content='All' Tag=''/>
+            <ComboBoxItem Tag=''/>
         </ComboBox>
         <ComboBox x:Name='PlaceCategory' Grid.Column='1' MinWidth='140' VerticalAlignment='Center'
                   SelectedIndex='0' Visibility='Collapsed'>
-            <ComboBoxItem Content='All' Tag=''/>
-            <ComboBoxItem Content='Folder' Tag='Folder'/>
-            <ComboBoxItem Content='Place' Tag='Place'/>
+            <ComboBoxItem Tag=''/>
+            <ComboBoxItem Tag='Folder'/>
+            <ComboBoxItem Tag='Place'/>
         </ComboBox>
     </Grid>
     <Grid Grid.Row='2'>
@@ -795,7 +802,7 @@ namespace AppGroup {
                         <Image Source='{Binding Icon}' Width='25' Height='25' Margin='0,0,12,0' VerticalAlignment='Center'/>
                         <StackPanel VerticalAlignment='Center'>
                             <TextBlock Text='{Binding Name}' TextTrimming='CharacterEllipsis'/>
-                            <TextBlock Text='{Binding Path=Source}' FontSize='10' Opacity='0.7'/>
+                            <TextBlock Text='{Binding Path=SourceText}' FontSize='10' Opacity='0.7'/>
                         </StackPanel>
                     </StackPanel>
                 </DataTemplate>
@@ -805,12 +812,12 @@ namespace AppGroup {
                   ItemContainerStyle='{StaticResource CardRow}'/>
         <ListView x:Name='PlacesList' SelectionMode='Multiple' IsItemClickEnabled='False' Visibility='Collapsed'
                   ItemContainerStyle='{StaticResource CardRow}'/>
-        <TextBlock x:Name='Empty' Text='Loading...' Opacity='0.7' IsHitTestVisible='False'
+        <TextBlock x:Name='Empty' Opacity='0.7' IsHitTestVisible='False'
                    HorizontalAlignment='Center' VerticalAlignment='Center'/>
     </Grid>
     <Grid Grid.Row='3'>
-        <CheckBox x:Name='SelectAll' Content='Select all' MinWidth='0' HorizontalAlignment='Left' VerticalAlignment='Center'/>
-        <Button x:Name='AddButton' Content='Add' MinWidth='90' HorizontalAlignment='Right'
+        <CheckBox x:Name='SelectAll' MinWidth='0' HorizontalAlignment='Left' VerticalAlignment='Center'/>
+        <Button x:Name='AddButton'  MinWidth='90' HorizontalAlignment='Right'
                 IsEnabled='False' Style='{StaticResource AccentButtonStyle}'/>
     </Grid>
 </Grid>";
@@ -856,9 +863,9 @@ namespace AppGroup {
 
                 // Counts on the tabs, Select all state, Add enabled, empty text
                 void Sync() {
-                    appsTab.Text = Label("Apps", selectedApps.Count);
-                    groupsTab.Text = Label("Groups", groupsList.SelectedItems.Count);
-                    placesTab.Text = Label("Places", placesList.SelectedItems.Count);
+                    appsTab.Text = Label(Loc.T("EditDlgTabApps"), selectedApps.Count);
+                    groupsTab.Text = Label(Loc.T("EditDlgTabGroups"), groupsList.SelectedItems.Count);
+                    placesTab.Text = Label(Loc.T("EditDlgTabPlaces"), placesList.SelectedItems.Count);
                     int visCount;
                     bool allTicked;
                     if (!OnApps()) {
@@ -873,7 +880,7 @@ namespace AppGroup {
                     selectAll.IsChecked = allTicked;
                     selectAll.IsEnabled = visCount > 0;
                     addButton.IsEnabled = selectedApps.Count + groupsList.SelectedItems.Count + placesList.SelectedItems.Count > 0;
-                    empty.Text = loading ? "Loading..." : "Nothing found.";
+                    empty.Text = loading ? Loc.T("EditDlgLoading") : Loc.T("EditDlgNothingFound");
                     empty.Visibility = visCount == 0 ? Visibility.Visible : Visibility.Collapsed;
                 }
 
@@ -951,6 +958,20 @@ namespace AppGroup {
                     else if (on) appsList.SelectAll();             // only the rows in the current ItemsSource
                     else appsList.SelectedItems.Clear();           // SelectionChanged removes them from selectedApps
                 };
+                selectAll.Content = Loc.T("EditDlgSelectAll");
+                addButton.Content = Loc.T("EditDlgAdd");
+                search.PlaceholderText = Loc.T("EditDlgSearch");
+                browseButton.Content = Loc.T("EditDlgBrowse");
+                filesItem.Text = Loc.T("EditDlgFiles");
+                foldersItem.Text = Loc.T("EditDlgFolder");
+                appsTab.Text = Loc.T("EditDlgTabApps");
+                groupsTab.Text = Loc.T("EditDlgTabGroups");
+                placesTab.Text = Loc.T("EditDlgTabPlaces");
+                empty.Text = Loc.T("EditDlgLoading");
+                ((ComboBoxItem)category.Items[0]).Content = Loc.T("EditDlgCatAll");
+                ((ComboBoxItem)placeCategory.Items[0]).Content = Loc.T("EditDlgCatAll");
+                ((ComboBoxItem)placeCategory.Items[1]).Content = Loc.T("EditDlgFolder");
+                ((ComboBoxItem)placeCategory.Items[2]).Content = Loc.T("EditDlgPlace");
                 addButton.Click += (_, _) => Close("add");
                 filesItem.Click += (_, _) => Close("files");
                 foldersItem.Click += (_, _) => Close("folders");
@@ -972,7 +993,7 @@ namespace AppGroup {
                         var local = await GetLocalAppsCachedAsync();
                         AddRows(local);
                         foreach (var src in new[] { "App", "Control Panel" }.Where(s => local.Any(a => a.Source == s)))
-                            category.Items.Add(new ComboBoxItem { Content = src == "App" ? "Programs" : src, Tag = src });
+                            category.Items.Add(new ComboBoxItem { Content = src == "App" ? Loc.T("EditDlgCatPrograms") : Loc.T("EditDlgCatControlPanel"), Tag = src });
                         Filter();
 
                         // 2) Store apps
@@ -981,7 +1002,7 @@ namespace AppGroup {
                         AddRows(store.Where(s => seenStore.Add(s.Id)).Select(s => new AppEntry(s.Name, null, s.Id, "Store app")));
                         allApps.Sort((x, y) => string.Compare(x.Name, y.Name, StringComparison.CurrentCultureIgnoreCase));
                         if (store.Count > 0)
-                            category.Items.Add(new ComboBoxItem { Content = "Store apps", Tag = "Store app" });
+                            category.Items.Add(new ComboBoxItem { Content = Loc.T("EditDlgCatStoreApps"), Tag = "Store app" });
                         loading = false;
                         Filter();
 
@@ -989,7 +1010,7 @@ namespace AppGroup {
                         var places = await Task.Run(ShellPlaces.Load);
                         foreach (var pl in places) {
                             ShellPlaces.Resolve(pl);   // UI thread: shell parsing wants STA
-                            var row = BuildRow(out var icon, pl.Name, pl.FolderPath != null ? "Folder" : "Place");
+                            var row = BuildRow(out var icon, pl.Name, pl.FolderPath != null ? Loc.T("EditDlgFolder") : Loc.T("EditDlgPlace"));
                             var item = new ListViewItem { Content = row, Tag = pl };
                             placesList.Items.Add(item);
                             placeRows.Add((pl.Name, item));
@@ -999,7 +1020,7 @@ namespace AppGroup {
                         // 4) Groups
                         var groups = await LoadGroupPicksAsync();
                         foreach (var g in groups) {
-                            var row = BuildRow(out var icon, g.Name, "Group");
+                            var row = BuildRow(out var icon, g.Name, Loc.T("EditDlgGroup"));
                             var item = new ListViewItem { Content = row, Tag = g };
                             groupsList.Items.Add(item);
                             groupRows.Add((g.Name, item));
@@ -1013,7 +1034,7 @@ namespace AppGroup {
 
                 _ = PopulateAsync();
                 Sync();
-                await AppGroup.CustomDialog.ShowAsync(this.XamlRoot, "Add items", body, null, null, card: false, width: 520);
+                await AppGroup.CustomDialog.ShowAsync(this.XamlRoot, Loc.T("EditDlgAddItemsTitle"), body, null, null, card: false, width: 520);
                 debounce.Stop();
 
                 // start a refresh for the next open, whatever button closed the dialog
@@ -1097,7 +1118,7 @@ namespace AppGroup {
                         failedPlaces.Add(pl.Name);
                 }
                 if (failedPlaces.Count > 0)
-                    await ShowDialog("Add items", "Couldn't add: " + string.Join(", ", failedPlaces));
+                    await ShowDialog(Loc.T("EditDlgAddItemsTitle"), Loc.T("EditDlgCouldntAdd", string.Join(", ", failedPlaces)));
 
                 if (action == "files") {
                     foreach (string p in MultiFolderPicker.PickFiles(_owner.Hwnd))
@@ -1112,7 +1133,7 @@ namespace AppGroup {
                 _ = GetStoreAppsCachedAsync(); _ = GetLocalAppsCachedAsync(); _ = GetAumidMapAsync();
             }
             catch (Exception ex) {
-                await ShowDialog("Error", $"An error occurred: {ex.Message}");
+                await ShowDialog(Loc.T("DialogError"), Loc.T("BackupErrorOccurred", ex.Message));
             }
         }
 
@@ -1343,9 +1364,13 @@ namespace AppGroup {
         private void GroupHeader_Toggled(object sender, RoutedEventArgs e) {
             HeaderPositionComboBox.IsEnabled = GroupHeader.IsOn;
             HeaderPositionPanel.Opacity = GroupHeader.IsOn ? 1.0 : 0.5;
+            ShowEditButtonSwitch.IsEnabled = GroupHeader.IsOn;
+            ShowEditButtonPanel.Opacity = GroupHeader.IsOn ? 1.0 : 0.5;
             EnforceLayoutConstraints();
             UpdateCustomizePreview();
         }
+
+        private void ShowEditButtonSwitch_Toggled(object sender, RoutedEventArgs e) => UpdateCustomizePreview();
 
         private void ShowLabels_Toggled(object sender, RoutedEventArgs e) {
             bool on = ShowLabels.IsOn;
@@ -1365,9 +1390,9 @@ namespace AppGroup {
 
         private void InitializeLabelPositionComboBox() {
             LabelPositionComboBox.Items.Clear();
-            LabelPositionComboBox.Items.Add("Right");
-            LabelPositionComboBox.Items.Add("Bottom");
-            LabelPositionComboBox.SelectedItem = DEFAULT_LABEL_POSITION;
+            LabelPositionComboBox.Items.Add(new ComboBoxItem { Content = Loc.T("EditComboLabelRight"), Tag = "Right" });
+            LabelPositionComboBox.Items.Add(new ComboBoxItem { Content = Loc.T("EditComboLabelBottom"), Tag = "Bottom" });
+            SelectByTag(LabelPositionComboBox, DEFAULT_LABEL_POSITION);
         }
 
         private async Task LoadGroupDataAsync(int groupId) {
@@ -1402,6 +1427,8 @@ namespace AppGroup {
                         string sortMode = groupNode["sortMode"]?.GetValue<string>() ?? DEFAULT_SORT_MODE;
                         string iconSize = groupNode["iconSize"]?.GetValue<string>() ?? "Normal";
                         bool openDirectly = groupNode["openDirectly"]?.GetValue<bool>() ?? true;
+                        bool showTooltips = groupNode["showTooltips"]?.GetValue<bool>() ?? true;
+                        bool showEditButton = groupNode["showEditButton"]?.GetValue<bool>() ?? true;
                         // guard File.Copy — only copy if the icon file actually exists
                         string resolvedTempIcon = null;
                         if (!string.IsNullOrEmpty(groupIcon) && File.Exists(groupIcon)) {
@@ -1429,7 +1456,7 @@ namespace AppGroup {
                             InitializeLabelPositionComboBox();
                             ShowLabels.IsOn = showLabels;
                             LabelSizeComboBox.SelectedItem = labelSize.ToString();
-                            LabelPositionComboBox.SelectedItem = labelPosition;
+                            SelectByTag(LabelPositionComboBox, labelPosition);
 
                             LabelSizePanel.Opacity = showLabels ? 1.0 : 0.5;
                             LabelSizeComboBox.IsEnabled = showLabels;
@@ -1438,17 +1465,19 @@ namespace AppGroup {
 
                             HeaderPositionComboBox.SelectedItem = HeaderPositionComboBox.Items
                                 .OfType<ComboBoxItem>()
-                                .FirstOrDefault(i => i.Content.ToString() == headerPosition);
+                                .FirstOrDefault(i => (i.Tag as string) == headerPosition);
 
                             LayoutComboBox.SelectedItem = LayoutComboBox.Items
                                 .OfType<ComboBoxItem>()
-                                .FirstOrDefault(i => i.Content.ToString() == layout);
+                                .FirstOrDefault(i => (i.Tag as string) == layout);
 
                             SortModeComboBox.SelectedItem = SortModeComboBox.Items
 .OfType<ComboBoxItem>()
-.FirstOrDefault(i => i.Content.ToString() == sortMode);
+.FirstOrDefault(i => (i.Tag as string) == sortMode);
                             SelectIconSize(iconSize);
                             OpenDirectlySwitch.IsOn = openDirectly;
+                            ShowTooltipsSwitch.IsOn = showTooltips;
+                            ShowEditButtonSwitch.IsOn = showEditButton;
                             // clear ExeFiles before adding on reload to avoid accumulation
                             ExeFiles.Clear();
                         });
@@ -1468,10 +1497,7 @@ namespace AppGroup {
                                 selectedIconPath = resolvedTempIcon;
                                 IconPreviewImage.Source = new BitmapImage(new Uri(resolvedTempIcon));
                                 IconPreviewBorder.Visibility = Visibility.Visible;
-                                ApplicationCount.Text = paths != null
-                                    ? paths.Count > 1 ? paths.Count + " Items"
-                                        : paths.Count == 1 ? "1 Item" : ""
-                                    : "";
+                                ApplicationCount.Text = paths != null ? ItemCountText(paths.Count) : "";
                             });
                         }
 
@@ -1560,12 +1586,14 @@ namespace AppGroup {
                 _pendingColumns = null;
                 selectedIconPath = string.Empty;
                 OpenDirectlySwitch.IsOn = true;
+                ShowTooltipsSwitch.IsOn = true;
+                ShowEditButtonSwitch.IsOn = true;
                 IconPreviewImage.Source = new BitmapImage(new Uri("ms-appx:///default_preview.png"));
                 ApplicationCount.Text = string.Empty;
                 ExeFiles.Clear();
                 SortModeComboBox.SelectedItem = SortModeComboBox.Items
         .OfType<ComboBoxItem>()
-        .FirstOrDefault(i => i.Content.ToString() == DEFAULT_SORT_MODE);
+        .FirstOrDefault(i => (i.Tag as string) == DEFAULT_SORT_MODE);
 
                 ApplyExeListDisplay();
                 SelectIconSize("Normal");
@@ -1597,12 +1625,12 @@ namespace AppGroup {
                         selectedItems, selectedSize, IconPreviewImage, IconPreviewBorder);
                 }
                 catch (Exception ex) {
-                    ShowErrorDialog("Error creating grid icon", ex.Message);
+                    ShowErrorDialog(Loc.T("EditDlgGridIconError"), ex.Message);
                     Debug.WriteLine($"Grid icon creation error: {ex.Message}");
                 }
             }
             else {
-                ShowErrorDialog("Invalid grid size", "Please select a valid grid size from the ComboBox.");
+                ShowErrorDialog(Loc.T("EditDlgInvalidGrid"), Loc.T("EditDlgInvalidGridBody"));
             }
         }
 
@@ -1620,8 +1648,8 @@ namespace AppGroup {
         <StackPanel Spacing='20' Padding='10' Orientation='Horizontal'>
             <FontIcon Glyph='&#xe91b;' FontSize='25'/>
             <StackPanel>
-                <TextBlock FontSize='16' FontWeight='SemiBold' Text='Regular Icon'/>
-                <TextBlock FontSize='13' Text='Choose an icon from a directory'/>
+                <TextBlock x:Name='RegularTitle' FontSize='16' FontWeight='SemiBold'/>
+                <TextBlock x:Name='RegularDesc' FontSize='13'/>
             </StackPanel>
         </StackPanel>
     </Button>
@@ -1630,8 +1658,8 @@ namespace AppGroup {
         <StackPanel Spacing='20' Padding='10' Orientation='Horizontal'>
             <FontIcon Glyph='&#xf0e2;' FontSize='25'/>
             <StackPanel>
-              <TextBlock x:Name='GridTitle' FontSize='16' FontWeight='SemiBold' Text='Grid Icon'/>
-<TextBlock x:Name='GridDesc' FontSize='13' Text='Create grid icon from selected applications'/>
+              <TextBlock x:Name='GridTitle' FontSize='16' FontWeight='SemiBold'/>
+<TextBlock x:Name='GridDesc' FontSize='13'/>
             </StackPanel>
         </StackPanel>
     </Button>
@@ -1641,10 +1669,14 @@ namespace AppGroup {
             var content = (StackPanel)XamlReader.Load(IconChoiceXaml);
             string choice = null;
             bool single = ExeFiles.Count == 1;
+            ((TextBlock)content.FindName("RegularTitle")).Text = Loc.T("EditDlgRegularIcon");
+            ((TextBlock)content.FindName("RegularDesc")).Text = Loc.T("EditDlgRegularIconDesc");
+            ((TextBlock)content.FindName("GridTitle")).Text = Loc.T("EditDlgGridIcon");
+            ((TextBlock)content.FindName("GridDesc")).Text = Loc.T("EditDlgGridIconDesc");
 
             if (single) {
-                ((TextBlock)content.FindName("GridTitle")).Text = "Item Icon";
-                ((TextBlock)content.FindName("GridDesc")).Text = "Use the icon of the item in this group";
+                ((TextBlock)content.FindName("GridTitle")).Text = Loc.T("EditDlgItemIcon");
+                ((TextBlock)content.FindName("GridDesc")).Text = Loc.T("EditDlgItemIconDesc");
             }
 
             foreach (var (name, value) in new[] { ("RegularBtn", "regular"), ("GridBtn", "grid") }) {
@@ -1656,7 +1688,7 @@ namespace AppGroup {
                 };
             }
 
-            await AppGroup.CustomDialog.ShowAsync(this.XamlRoot, "Group icon", content, null, null, card: false);
+            await AppGroup.CustomDialog.ShowAsync(this.XamlRoot, Loc.T("EditDlgGroupIcon"), content, null, null, card: false);
 
             // Act after the dialog has closed so the picker doesn't open over it
             if (choice == "regular") RegularClick(null, null);
@@ -1777,7 +1809,7 @@ namespace AppGroup {
                 }
             }
             catch (Exception ex) {
-                ShowErrorDialog("Error selecting icon", ex.Message);
+                ShowErrorDialog(Loc.T("EditDlgSelectIconError"), ex.Message);
             }
         }
 
@@ -1947,7 +1979,7 @@ namespace AppGroup {
 
                 _wallpaperTimer.Tick += async (_, _) => { try { await EnsurePreviewWallpaperAsync(); } catch { } };
                 _wallpaperTimer.Start();
-                await ShowBodyAsync(content, "Customize", null, null, card: false, width: _customizeWide ? CustomizeWideWidth : CustomizeNarrowWidth, maxWidth: CustomizeWideWidth);
+                await ShowBodyAsync(content, Loc.T("EditDlgCustomize"), null, null, card: false, width: _customizeWide ? CustomizeWideWidth : CustomizeNarrowWidth, maxWidth: CustomizeWideWidth);
             }
             finally {
                 _wallpaperTimer?.Stop();
@@ -2008,7 +2040,7 @@ namespace AppGroup {
 
                 if (await ShowBodyAsync(EditItemBody,
            ShellPlaces.IsPlace(item.FilePath) ? Path.GetFileNameWithoutExtension(item.FileName) : item.FileName,
-           "Cancel", "Save", card: false))
+           Loc.T("DialogCancel"), Loc.T("EditDlgSave"), card: false))
                     ApplyItemEdits();
             }
         }
@@ -2059,7 +2091,7 @@ namespace AppGroup {
                 }
             }
             catch (Exception ex) {
-                await ShowDialog("Error", $"Failed to reset icon: {ex.Message}");
+                await ShowDialog(Loc.T("DialogError"), Loc.T("EditDlgResetIconFailed", ex.Message));
             }
         }
 
@@ -2068,11 +2100,10 @@ namespace AppGroup {
                 ExeFiles.Remove(item);
 
             // Manual order: the ObservableCollection already updated the list. Alphabetical shows a sorted copy, so rebuild it.
-            bool alphabetical = (SortModeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() == "Alphabetical";
+            bool alphabetical = TagOf(SortModeComboBox) == "Alphabetical";
             if (alphabetical) ApplyExeListDisplay();
 
-            ApplicationCount.Text = ExeFiles.Count > 1 ? ExeFiles.Count + " Items"
-                                  : ExeFiles.Count == 1 ? "1 Item" : "";
+            ApplicationCount.Text = ItemCountText(ExeFiles.Count);
 
             lastSelectedItem = GroupColComboBox.SelectedItem as string;
 
@@ -2131,23 +2162,23 @@ namespace AppGroup {
             try {
                 string newGroupName = GroupNameTextBox.Text?.Trim();
                 if (string.IsNullOrEmpty(newGroupName)) {
-                    await ShowDialog("Error", "Please enter a group name.");
+                    await ShowDialog(Loc.T("DialogError"), Loc.T("EditDlgNeedName"));
                     return;
                 }
                 if (string.IsNullOrEmpty(selectedIconPath)) {
-                    await ShowDialog("Error", "Please select an icon.");
+                    await ShowDialog(Loc.T("DialogError"), Loc.T("EditDlgNeedIcon"));
                     return;
                 }
 
 
                 if (GroupNameExists(newGroupName, GroupId)) {
-                    await ShowDialog("Error", "A group with this name already exists.");
+                    await ShowDialog(Loc.T("DialogError"), Loc.T("EditDlgNameExists"));
                     return;
                 }
-                string headerPosition = (HeaderPositionComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Top";
-                string layout = (LayoutComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Default";
-                string sortMode = (SortModeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? DEFAULT_SORT_MODE;
-                string iconSize = (IconSizeComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Normal";
+                string headerPosition = TagOf(HeaderPositionComboBox, "Top");
+                string layout = TagOf(LayoutComboBox, "Default");
+                string sortMode = TagOf(SortModeComboBox, DEFAULT_SORT_MODE);
+                string iconSize = TagOf(IconSizeComboBox, "Normal");
                 string groupsFolder = Path.Combine(AppPaths.BaseDataPath, "Groups");
                 Directory.CreateDirectory(groupsFolder);
 
@@ -2156,7 +2187,7 @@ namespace AppGroup {
 
                 if (!string.IsNullOrEmpty(oldGroupName) && Directory.Exists(oldGroupFolder) && oldGroupName != newGroupName) {
                     Directory.Delete(oldGroupFolder, true);
-                    await ShowDialog("Important", "Renaming a group requires \"Force Taskbar Update\" or re-pinning to the taskbar.");
+                    await ShowDialog(Loc.T("EditDlgImportant"), Loc.T("EditDlgRenameNote"));
                 }
 
                 string groupFolder = Path.Combine(groupsFolder, newGroupName);
@@ -2180,19 +2211,19 @@ namespace AppGroup {
                 else if (originalImageExtension.Equals(".exe", StringComparison.OrdinalIgnoreCase)) {
                     string extractedPngPath = await IconCache.GetIconPathAsync(selectedIconPath);
                     if (string.IsNullOrEmpty(extractedPngPath)) {
-                        await ShowDialog("Error", "Failed to extract icon from EXE file.");
+                        await ShowDialog(Loc.T("DialogError"), Loc.T("EditDlgExtractFailed"));
                         return;
                     }
                     string pngFilePath = Path.Combine(uniqueFolderPath, $"{iconBaseName}.png");
                     File.Copy(extractedPngPath, pngFilePath, true);
                     if (!await IconHelper.ConvertToIco(pngFilePath, icoFilePath)) {
-                        await ShowDialog("Error", "Failed to convert extracted PNG to ICO format.");
+                        await ShowDialog(Loc.T("DialogError"), Loc.T("EditDlgConvertPngFailed"));
                         return;
                     }
                 }
                 else {
                     if (!await IconHelper.ConvertToIco(selectedIconPath, icoFilePath)) {
-                        await ShowDialog("Error", "Failed to convert image to ICO format.");
+                        await ShowDialog(Loc.T("DialogError"), Loc.T("EditDlgConvertImgFailed"));
                         return;
                     }
                 }
@@ -2228,20 +2259,20 @@ namespace AppGroup {
                     bool showLabels = ShowLabels.IsOn;
                     int labelSize = LabelSizeComboBox.SelectedItem != null
                         ? int.Parse(LabelSizeComboBox.SelectedItem.ToString()) : DEFAULT_LABEL_SIZE;
-                    string labelPosition = LabelPositionComboBox.SelectedItem?.ToString() ?? DEFAULT_LABEL_POSITION;
+                    string labelPosition = TagOf(LabelPositionComboBox, DEFAULT_LABEL_POSITION);
 
                     JsonConfigHelper.AddGroupToJson(
        JsonConfigHelper.GetDefaultConfigPath(),
        GroupId, newGroupName, groupHeader, icoFilePath, groupCol,
        showLabels, labelSize, labelPosition, headerPosition, layout, _legacyShowOnTray, sortMode, paths, openDirectly: OpenDirectlySwitch.IsOn,
-       iconSize: iconSize);
+       iconSize: iconSize, showTooltips: ShowTooltipsSwitch.IsOn, showEditButton: ShowEditButtonSwitch.IsOn);
                     SaveExtensionValues();   // stores the extension fields, then tells the extensions
                     CleanupUnusedCopies();
                     Program.SyncGroupJumpLists();   // so a newly pinned icon already has its jump list
                     // clean up the field-level tempIcon
                     if (!string.IsNullOrEmpty(tempIcon) && File.Exists(tempIcon)) {
                         try { File.Delete(tempIcon); }
-                        catch (Exception ex) { await ShowDialog("Error", $"An error occurred: {ex.Message}"); }
+                        catch (Exception ex) { await ShowDialog(Loc.T("DialogError"), Loc.T("BackupErrorOccurred", ex.Message)); }
                         tempIcon = null;
                     }
 
@@ -2255,11 +2286,11 @@ namespace AppGroup {
                     LeaveEditPage();
                 }
                 else {
-                    await ShowDialog("Error", "Please select a valid group column value.");
+                    await ShowDialog(Loc.T("DialogError"), Loc.T("EditDlgBadColumn"));
                 }
             }
             catch (Exception ex) {
-                await ShowDialog("Error", $"An error occurred: {ex.Message}");
+                await ShowDialog(Loc.T("DialogError"), Loc.T("BackupErrorOccurred", ex.Message));
             }
             finally {
                 if (button != null) button.IsEnabled = true;
@@ -2341,15 +2372,15 @@ namespace AppGroup {
                 ItemIconPreview.Source = bitmapImage;
             }
             catch (Exception ex) {
-                await ShowDialog("Error", $"Failed to process icon: {ex.Message}");
+                await ShowDialog(Loc.T("DialogError"), Loc.T("EditDlgProcessIconFailed", ex.Message));
             }
         }
 
 
 
         private Task<bool> ConfirmOverwrite(string path) =>
-            AppGroup.CustomDialog.ConfirmAsync(this.XamlRoot, "Overwrite",
-                "A shortcut with this name already exists. Do you want to replace it?", "Yes", "No");
+            AppGroup.CustomDialog.ConfirmAsync(this.XamlRoot, Loc.T("EditDlgOverwrite"),
+                Loc.T("EditDlgOverwriteBody"), Loc.T("DialogYes"), Loc.T("DialogNo"));
 
         private async Task ShowDialog(string title, string message) =>
             await AppGroup.CustomDialog.ShowMessageAsync(this.XamlRoot, title, message);   // qualified: the page has a field named CustomDialog

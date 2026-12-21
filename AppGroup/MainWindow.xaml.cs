@@ -57,6 +57,7 @@ namespace AppGroup {
         private readonly IconHelper _iconHelper;
 
         private SupportDialogHelper _supportDialogHelper;
+        private DispatcherTimer _feedTimer;   // polls the update feed (UpdateFeed.cs)
         private IntPtr _hwnd;
         private NativeMethods.SubclassProc _subclassProc;
         private const int SUBCLASS_ID = 2;
@@ -73,10 +74,24 @@ namespace AppGroup {
 
         public MainWindow() {
             InitializeComponent();
+            if (Content is FrameworkElement rootElement) Loc.FollowDirection(rootElement);   // right-to-left languages mirror the window
+            // In right-to-left the sidebar moves to the right edge, under the caption buttons. Start the navigation view below the title bar there.
+            Action fitCaptionButtons = () => DispatcherQueue.TryEnqueue(() => {
+                bool rtl = Loc.Direction == FlowDirection.RightToLeft;
+                NavView.Margin = new Thickness(0, rtl ? 36 : 0, 0, 0);
+                ShellContent.Margin = new Thickness(-7, rtl ? 0 : 25, -7, 0);
+            });
+            fitCaptionButtons();
+            Loc.LanguageChanged += fitCaptionButtons;
+            this.Closed += (s, e) => Loc.LanguageChanged -= fitCaptionButtons;
             ContentFrame.Navigated += (s, e) => {
                 if (e.Content is HomePage h) _home = h;
                 UpdateBreadcrumb(e.Content, e.Parameter);
             };
+            // The breadcrumb is set in code, so it follows language changes by hand (XAML text follows by itself)
+            Action refreshBreadcrumb = () => UpdateBreadcrumb(ContentFrame.Content, null);
+            Loc.LanguageChanged += refreshBreadcrumb;
+            this.Closed += (s, e) => Loc.LanguageChanged -= refreshBreadcrumb;
             ShowStartupNotice();
             ExtensionUpdateChecker.Changed += () => DispatcherQueue.TryEnqueue(UpdateExtensionsBadge);   // an update check finished
             ExtensionManager.Changed += () => DispatcherQueue.TryEnqueue(UpdateExtensionsBadge);         // installed or uninstalled
@@ -109,17 +124,22 @@ namespace AppGroup {
             this.AppWindow.Closing += AppWindow_Closing;
             SetWindowIcon();
             _ = CheckForUpdatesOnStartupAsync();
+            _feedTimer = new DispatcherTimer { Interval = UpdateFeed.Interval };
+            _feedTimer.Tick += (_, _) => _ = UpdateFeed.PollAsync();
+            _feedTimer.Start();
         }
         // Safe mode and "an extension was blamed" never happen together (SafeMode = dirty && !culprit).
         private void ShowStartupNotice() {
             if (ExtensionManager.SafeMode) {
-                SafeModeBar.IsOpen = true;   // title, message and Restart button are the XAML defaults
+                SafeModeBar.Title = Loc.T("SafeModeTitle");
+                SafeModeBar.Message = Loc.T("SafeModeMessage");
+                SafeModeRestartButton.Content = Loc.T("DialogRestart");
+                SafeModeBar.IsOpen = true;
             }
             else if (ExtensionManager.BlamedName is { } name) {
                 SafeModeBar.Severity = InfoBarSeverity.Informational;
-                SafeModeBar.Title = "Extension turned off";
-                SafeModeBar.Message = $"AppGroup closed unexpectedly while \u201C{name}\u201D was running, so it was turned off. " +
-                                      "You can turn it back on from the Extensions page.";
+                SafeModeBar.Title = Loc.T("DialogExtensionOffTitle");
+                SafeModeBar.Message = Loc.T("SafeModeBlamedMessage", name);
                 SafeModeBar.IsClosable = true;                          // nothing needs a restart here
                 SafeModeRestartButton.Visibility = Visibility.Collapsed;
                 SafeModeBar.IsOpen = true;
@@ -143,13 +163,13 @@ namespace AppGroup {
         }
         private void UpdateBreadcrumb(object page, object parameter) {
             (string root, string leaf) = page switch {
-                ExtensionsPage => ("Extension", null),
-                ExtensionSettingsPage => ("Extension", "Manage"),
-                SettingsPage => ("Settings", null),
+                ExtensionsPage => (Loc.T("BreadcrumbExtension"), null),
+                ExtensionSettingsPage => (Loc.T("BreadcrumbExtension"), Loc.T("BreadcrumbManage")),
+                SettingsPage => (Loc.T("BreadcrumbSettings"), null),
                 HomePage => ("AppGroup", null),
                 EditGroupPage => ("", null),
 
-                AboutPage => ("About", null),
+                AboutPage => (Loc.T("BreadcrumbAbout"), null),
                 _ => (null, null)   // Home, EditGroupPage keep their own headers
             };
 
@@ -200,7 +220,7 @@ namespace AppGroup {
             else if (tag == "extensions" && ContentFrame.Content is ExtensionSettingsPage)
                 ShowExtensionsList();
         }
-      
+
 
         // Back from an extension's settings page to the Extensions list.
         private void ShowExtensionsList() {
@@ -458,8 +478,8 @@ namespace AppGroup {
         <Ellipse Fill='{ThemeResource AccentFillColorDefaultBrush}' Opacity='0.18'/>
         <FontIcon Glyph='&#xE896;' FontSize='28' Foreground='{ThemeResource AccentTextFillColorPrimaryBrush}'/>
     </Grid>
-    <TextBlock Text='AppGroup has a fresh update ready!' FontSize='18' FontWeight='SemiBold' HorizontalAlignment='Center'/>
-    <TextBlock Text='Get the latest improvements and fixes in just a couple of clicks.'
+    <TextBlock x:Name='HeroTitle' FontSize='18' FontWeight='SemiBold' HorizontalAlignment='Center'/>
+    <TextBlock x:Name='HeroDesc'
                FontSize='12' Opacity='0.7' TextAlignment='Center' TextWrapping='Wrap' HorizontalAlignment='Center'/>
     <StackPanel Orientation='Horizontal' Spacing='8' HorizontalAlignment='Center' Margin='0,4,0,0'>
         <Border CornerRadius='12' Padding='10,3' Background='{ThemeResource ControlFillColorSecondaryBrush}'>
@@ -474,12 +494,14 @@ namespace AppGroup {
 </StackPanel>";
 
                 var content = (StackPanel)Microsoft.UI.Xaml.Markup.XamlReader.Load(hero);
+                ((TextBlock)content.FindName("HeroTitle")).Text = Loc.T("UpdateHeroTitle");
+                ((TextBlock)content.FindName("HeroDesc")).Text = Loc.T("UpdateHeroDesc");
                 ((TextBlock)content.FindName("CurrentVer")).Text = updateInfo.CurrentVersion?.ToString() ?? "";
                 ((TextBlock)content.FindName("LatestVer")).Text = updateInfo.LatestVersion?.ToString() ?? "";
 
                 // Visible window: ContentDialog. Hidden (--silent start): its own DialogWindow, so the prompt is not lost.
                 bool download = await DialogService.ShowAsync(
-                    this, "Update Available", content, "Maybe later", "Update now", card: false);
+                    this, Loc.T("DialogUpdateAvailableTitle"), content, Loc.T("DialogMaybeLater"), Loc.T("DialogUpdateNow"), card: false);
 
                 if (download) {
                     if (!UpdateChecker.CanSelfUpdate || updateInfo.DownloadUrl.Length == 0) {
@@ -564,8 +586,8 @@ namespace AppGroup {
         // True when leaving is fine: not on the edit page, nothing in it, or the user chose Leave.
         private async Task<bool> ConfirmLeaveEditAsync() {
             if (ContentFrame.Content is not EditGroupPage page || !page.HasUnsavedItems) return true;
-            return await CustomDialog.ConfirmAsync(this.Content.XamlRoot, "Unsaved changes",
-                "This group has items that haven't been saved. Leave without saving?", "Leave", "Stay");
+            return await CustomDialog.ConfirmAsync(this.Content.XamlRoot, Loc.T("DialogUnsavedChangesTitle"),
+                Loc.T("DialogUnsavedChangesBody"), Loc.T("DialogLeave"), Loc.T("DialogStay"));
         }
 
         private void BringEditWindowToFront(IntPtr hWnd) {

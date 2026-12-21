@@ -30,14 +30,14 @@ namespace AppGroup {
                 SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
                 SuggestedFileName = $"AppGroup_Backup_{DateTime.Now:yyyyMMdd_HHmmss}"
             };
-            savePicker.FileTypeChoices.Add("Backup File", new List<string> { ".agz" });
+            savePicker.FileTypeChoices.Add(Loc.T("BackupFileType"), new List<string> { ".agz" });
 
             InitializeWithWindow.Initialize(savePicker, _parentWindow.GetWindowHandle());
 
             StorageFile backupFile = await savePicker.PickSaveFileAsync();
             if (backupFile == null) return;
 
-            var progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, "Exporting Backup");
+            var progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, Loc.T("BackupExporting"));
 
             try {
                 string appDataPath = AppPaths.BaseDataPath;
@@ -61,12 +61,12 @@ namespace AppGroup {
 
                 progress.Hide();
 
-                await ShowMessageDialogAsync("Backup Successful", "Your AppGroup configuration has been exported.");
+                await ShowMessageDialogAsync(Loc.T("BackupSuccessTitle"), Loc.T("BackupSuccessBody"));
             }
             catch (Exception ex) {
                 progress.Hide();
 
-                await ShowMessageDialogAsync("Export Failed", $"An error occurred: {ex.Message}");
+                await ShowMessageDialogAsync(Loc.T("BackupExportFailedTitle"), Loc.T("BackupErrorOccurred", ex.Message));
                 Debug.WriteLine($"Backup export error: {ex}");
             }
         }
@@ -83,7 +83,7 @@ namespace AppGroup {
             StorageFile backupFile = await filePicker.PickSingleFileAsync();
             if (backupFile == null) return;
 
-            var progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, "Importing Backup");
+            var progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, Loc.T("BackupImporting"));
 
             bool backgroundProcessStopped = false;
 
@@ -132,19 +132,19 @@ namespace AppGroup {
                             if (groupsToOverwrite.Any()) {
                                 progress.Hide();
 
-                                var overwriteMessage = "The following groups already exist and will be overwritten:\n\n";
+                                var overwriteMessage = Loc.T("BackupOverwriteIntro") + "\n\n";
                                 foreach (var name in groupsToOverwrite) {
                                     overwriteMessage += $"- {name}\n";
                                 }
-                                overwriteMessage += "\nDo you want to continue?";
+                                overwriteMessage += "\n" + Loc.T("BackupContinueQuestion");
 
                                 if (!await CustomDialog.ConfirmAsync(_parentWindow.Content.XamlRoot,
-                                        "Groups Will Be Overwritten", overwriteMessage, "Continue")) {
+                                        Loc.T("BackupOverwriteTitle"), overwriteMessage, Loc.T("DialogContinue"))) {
                                     Debug.WriteLine("User canceled import due to overwrite warning");
                                     return;
                                 }
 
-                                progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, "Importing Backup");
+                                progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, Loc.T("BackupImporting"));
                             }
                             int nextKey = existingConfig.Keys
                                 .Select(k => int.TryParse(k, out int n) ? n : 0)
@@ -263,12 +263,12 @@ namespace AppGroup {
                             foreach (var key in keysToRemove)
                                 config.Remove(key);
 
-                            progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, "Importing Backup");
+                            progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, Loc.T("BackupImporting"));
 
 
                             if (config == null) {
                                 progress.Hide();
-                                await ShowMessageDialogAsync("Import Error", "Configuration file is empty or invalid.");
+                                await ShowMessageDialogAsync(Loc.T("BackupImportErrorTitle"), Loc.T("BackupConfigInvalid"));
                                 return;
                             }
 
@@ -296,7 +296,7 @@ namespace AppGroup {
                     }
                     else {
                         progress.Hide();
-                        await ShowMessageDialogAsync("Import Error", "No configuration file found in the backup.");
+                        await ShowMessageDialogAsync(Loc.T("BackupImportErrorTitle"), Loc.T("BackupConfigMissing"));
                         return;
                     }
 
@@ -309,12 +309,12 @@ namespace AppGroup {
                         backgroundProcessStopped = true;
                         Debug.WriteLine("Background processes stopped before import (no invalid paths)");
 
-                        progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, "Importing Backup");
+                        progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, Loc.T("BackupImporting"));
                     }
 
                     // If invalid paths exist, ask user how to proceed BEFORE extraction
                     if (groupsWithInvalidPaths.Any()) {
-                        var invalidPathsMessage = "The following invalid paths were detected in the backup:\n\n";
+                        var invalidPathsMessage = Loc.T("BackupInvalidPathsIntro") + "\n\n";
                         foreach (var groupEntry in groupsWithInvalidPaths) {
                             invalidPathsMessage += $"{groupEntry.Key}:\n";
                             foreach (var path in groupEntry.Value) {
@@ -322,10 +322,10 @@ namespace AppGroup {
                             }
                             invalidPathsMessage += "\n";
                         }
-                        invalidPathsMessage += "Do you want to continue importing and remove these paths?";
+                        invalidPathsMessage += Loc.T("BackupInvalidPathsQuestion");
 
                         if (!await CustomDialog.ConfirmAsync(_parentWindow.Content.XamlRoot,
-                                "Invalid Paths Detected", invalidPathsMessage, "Continue")) {
+                                Loc.T("BackupInvalidPathsTitle"), invalidPathsMessage, Loc.T("DialogContinue"))) {
                             Debug.WriteLine("User canceled import due to invalid paths");
                             return;
                         }
@@ -349,7 +349,7 @@ namespace AppGroup {
                             }
                         }
 
-                        progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, "Importing Backup");
+                        progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, Loc.T("BackupImporting"));
                     }
 
                     Directory.CreateDirectory(appGroupLocalPath);
@@ -483,9 +483,9 @@ namespace AppGroup {
                     progress.Hide();
 
                     var successBody = new StackPanel { Spacing = 10 };
-                    successBody.Children.Add(CustomDialog.Hero("\uE73E", "success", "Backup imported successfully"));
+                    successBody.Children.Add(CustomDialog.Hero("\uE73E", "success", Loc.T("BackupImportedOk")));
                     if (groupsWithInvalidPaths.Any()) {
-                        string removed = $"Removed {groupsWithInvalidPaths.Sum(g => g.Value.Count)} invalid paths:";
+                        string removed = Loc.T("BackupRemovedPaths", groupsWithInvalidPaths.Sum(g => g.Value.Count));
                         foreach (var groupEntry in groupsWithInvalidPaths) {
                             removed += $"\n\n{groupEntry.Key}";
                             foreach (var path in groupEntry.Value) removed += $"\n- {path}";
@@ -512,15 +512,15 @@ namespace AppGroup {
                     backgroundProcessStopped = false;
                     Debug.WriteLine("Background process started after import completed");
 
-                    await CustomDialog.ShowAsync(_parentWindow.Content.XamlRoot, "Import Successful", successBody,
+                    await CustomDialog.ShowAsync(_parentWindow.Content.XamlRoot, Loc.T("BackupImportSuccessTitle"), successBody,
                         null, null, card: false, width: 450);
                 }
             }
             catch (Exception ex) {
                 progress.Hide();
 
-                await ShowMessageDialogAsync("Import Failed",
-                    $"An error occurred: {ex.Message}\n\nDetails: {ex.GetType().Name}\n{ex.StackTrace}");
+                await ShowMessageDialogAsync(Loc.T("BackupImportFailedTitle"),
+                    Loc.T("BackupImportFailedBody", ex.Message, ex.GetType().Name, ex.StackTrace));
                 Debug.WriteLine($"Backup import error: {ex}");
             }
             finally {

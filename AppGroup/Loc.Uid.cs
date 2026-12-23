@@ -17,12 +17,13 @@ namespace AppGroup {
         public static FlowDirection Direction => IsRtl ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
         /// <summary>Applies the direction now and again after every language change; the handler stops when the element unloads.</summary>
-        public static void FollowDirection(FrameworkElement root) {
+        public static Action FollowDirection(FrameworkElement root) {
             void Apply() => root.FlowDirection = Direction;
             Apply();
             Action handler = () => root.DispatcherQueue?.TryEnqueue(Apply);
             root.Loaded += (_, _) => { Loc.LanguageChanged -= handler; Loc.LanguageChanged += handler; };
             root.Unloaded += (_, _) => Loc.LanguageChanged -= handler;
+            return () => Loc.LanguageChanged -= handler;   // for windows that close without raising Unloaded
         }
 
         public static readonly DependencyProperty UidProperty =

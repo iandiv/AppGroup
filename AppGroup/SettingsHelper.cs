@@ -27,6 +27,13 @@ namespace AppGroup {
 
 
         private static AppSettings _currentSettings;
+        // Write time and size of settings.json when _currentSettings was read; other processes can change the file.
+        private static (DateTime Written, long Length) _loadedStamp;
+
+        private static (DateTime, long) GetFileStamp() {
+            var file = new FileInfo(SettingsPath);
+            return file.Exists ? (file.LastWriteTimeUtc, file.Length) : default;
+        }
 
         /// <summary>
         /// Reads only the saved language, without the startup-registry side effects of LoadSettingsAsync,
@@ -48,13 +55,15 @@ namespace AppGroup {
 
         public static async Task<AppSettings> LoadSettingsAsync() {
             try {
-                if (File.Exists(SettingsPath)) {
-                    string jsonContent = await File.ReadAllTextAsync(SettingsPath);
-                    _currentSettings = JsonSerializer.Deserialize<AppSettings>(jsonContent) ?? new AppSettings();
-                }
-                else {
+                var stamp = GetFileStamp();
+                if (stamp == default) {   // no file yet
                     _currentSettings = new AppSettings();
                     await SaveSettingsAsync(_currentSettings);
+                }
+                else if (_currentSettings == null || stamp != _loadedStamp) {
+                    string jsonContent = await File.ReadAllTextAsync(SettingsPath);
+                    _currentSettings = JsonSerializer.Deserialize<AppSettings>(jsonContent) ?? new AppSettings();
+                    _loadedStamp = stamp;
                 }
 
                 // Apply startup setting if this is the first time loading
@@ -63,6 +72,7 @@ namespace AppGroup {
             catch (Exception ex) {
                 System.Diagnostics.Debug.WriteLine($"Error loading settings: {ex.Message}");
                 _currentSettings = new AppSettings();
+                _loadedStamp = default;   // read the file again next time
                 // Even if loading failed, try to apply default startup setting
                 await EnsureStartupSettingIsApplied();
             }
@@ -156,10 +166,11 @@ namespace AppGroup {
                 await File.WriteAllTextAsync(SettingsPath, jsonContent);
 
                 _currentSettings = settings;
-
+                _loadedStamp = GetFileStamp();
             }
             catch (Exception ex) {
                 System.Diagnostics.Debug.WriteLine($"Error saving settings: {ex.Message}");
+                _loadedStamp = default;   // the cached object may not match the file
             }
         }
 

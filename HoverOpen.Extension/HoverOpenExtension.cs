@@ -19,8 +19,7 @@ namespace HoverOpen;
 
 /// <summary>
 /// Background extension: opens an AppGroup group when the cursor rests on its pinned taskbar icon, its tray icon, or either.
-/// A pin counts when its shortcut targets AppGroup.exe AND has arguments (a bare AppGroup.exe pin is ignored).
-/// Opening = running the pinned .lnk itself, exactly what a click does.
+/// A taskbar pin must target a known group and match the button label unambiguously.
 /// All work is on one background thread so a slow explorer/UI Automation call can never trip the host's UI-thread watchdog.
 /// </summary>
 public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
@@ -32,9 +31,10 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
     private const string TargetTray = "Tray icon";
     private const string TargetBoth = "Both";
     private static volatile string _target = TargetPinned;
-    private static volatile string[] _groupNames = Array.Empty<string>();   // tray icons are matched by group name
+    private static volatile string[] _groupNames = Array.Empty<string>();
     private const int PollMs = 15;          // button check: fast, so a quick right click is not missed
     private const int HeavyMs = 100;        // hover work (taskbar check, UI Automation) runs this often
+    private const int ScanLeadMs = 60;      // spend the end of the dwell on the conflict check
 
     private readonly object _gate = new();
     private CancellationTokenSource? _cts;
@@ -80,10 +80,11 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
     private static void Run(CancellationToken ct)
     {
         IUIAutomation? uia = null;
-        var pins = new List<(string Base, string Path)>();
+        var pins = new TaskbarPins();
         var trayNames = Array.Empty<string>();
         bool inTaskbar = false;
         string? hovered = null;     // pin path or tray key under the cursor
+        IUIAutomationElement? pinButton = null;
         long since = 0;
         int dwell = _delayMs;   // refreshed each time the cursor enters the taskbar
         bool fired = false;
@@ -102,35 +103,44 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
                     if (hovered != null) fired = true;
                 }
 
-                if (Environment.TickCount64 - lastHeavy < HeavyMs) continue;
+                bool scanDue = pinButton != null && !fired && Environment.TickCount64 - since >= dwell - ScanLeadMs;
+                if (!scanDue && Environment.TickCount64 - lastHeavy < HeavyMs) continue;
                 lastHeavy = Environment.TickCount64;
 
                 if (!PInvoke.GetCursorPos(out var pt)) continue;
 
-                if (!OverTaskbar(pt)) { inTaskbar = false; hovered = null; suppress = false; rightSeen = false; continue; }
+                if (!OverTaskbar(pt)) { inTaskbar = false; hovered = null; pinButton = null; suppress = false; rightSeen = false; continue; }
 
                 if (!inTaskbar)
                 {
                     inTaskbar = true;
                     string target = _target;
-                    pins = target == TargetTray ? new() : LoadPins();   // re-read pins on each entry
+                    pins = target == TargetTray ? new() : LoadPins(_groupNames);   // re-read pins on each entry
                     trayNames = target == TargetTray || target == TargetBoth ? _groupNames : Array.Empty<string>();
                     dwell = _delayMs;
                     hovered = null;
                 }
-                if (pins.Count == 0 && trayNames.Length == 0) continue;
+                if (!pins.HasGroups && trayNames.Length == 0) continue;
 
                 uia ??= CreateUia();
-                var (name, cls) = NameAt(uia, pt);
+                var (name, cls, button) = NameAt(uia, pt);
                 bool isTray = cls.StartsWith("SystemTray", StringComparison.OrdinalIgnoreCase)
                               || cls == "ToolbarWindow32"
                               || OverTrayFlyout(pt);
 
-                string? path = isTray ? MatchTray(trayNames, name) : Match(pins, name);
+                string? path = isTray ? MatchTray(trayNames, name) : pins.Match(name);
 
                 if (path == null) suppress = false;    // off any pin, later hovers fire normally
 
-                if (path != hovered) { hovered = path; since = Environment.TickCount64; fired = suppress || rightSeen; suppress = false; rightSeen = false; continue; }
+                if (path != hovered)
+                {
+                    hovered = path;
+                    pinButton = path != null && !isTray ? button : null;
+                    since = Environment.TickCount64;
+                    fired = suppress || rightSeen;
+                    suppress = rightSeen = false;
+                    continue;
+                }
 
                 // A real click on the icon (manual open) counts as this hover being handled
                 if (path != null && PInvoke.GetAsyncKeyState(0x01) < 0) fired = true;
@@ -140,18 +150,47 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
                 rightSeen = false;
 
                 // Fires once per hover: the cursor has to leave the icon before it can fire again.
-                if (path != null && !fired && Environment.TickCount64 - since >= dwell)
+                if (path != null && !fired && Environment.TickCount64 - since >= dwell - (isTray ? 0 : ScanLeadMs))
                 {
                     fired = true;
+                    if (!isTray && (pinButton == null || button == null || !uia.CompareElements(pinButton, button)
+                        || !CanClickPin(uia, pinButton, name, path, since + dwell, ct))) continue;
                     // Last check right before clicking: a right click in the last moments still cancels it.
                     if ((PInvoke.GetAsyncKeyState(0x02) & 0x8001) != 0) continue;
                     // Real click, not a launch: AppGroup positions its popup from the click.
                     // Skip if the user already holds the button (dragging an icon, selecting...).
-                    if (PInvoke.GetAsyncKeyState(0x01) >= 0) ClickAtCursor();
+                    int left = PInvoke.GetAsyncKeyState(0x01);
+                    if (left >= 0 && (isTray || (left & 1) == 0)) ClickAtCursor();
                 }
             }
-            catch (Exception ex) { Debug.WriteLine($"HoverOpen: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                if (pinButton != null) fired = true;
+                Debug.WriteLine($"HoverOpen: {ex.Message}");
+            }
         }
+    }
+
+    private static bool CanClickPin(IUIAutomation uia, IUIAutomationElement button, string name,
+                                    string path, long deadline, CancellationToken ct)
+    {
+        // A pin can change while the cursor stays on the taskbar.
+        var pins = LoadPins(_groupNames);
+        var bars = TaskbarScan.Read(uia, button, name);
+        if (!pins.AllowsClick(path, name, bars)) return false;
+
+        // A fast scan must never shorten the configured delay.
+        while (Environment.TickCount64 < deadline)
+        {
+            if (ct.WaitHandle.WaitOne(PollMs) || (PInvoke.GetAsyncKeyState(0x02) & 0x8001) != 0
+                || (PInvoke.GetAsyncKeyState(0x01) & 0x8001) != 0) return false;
+        }
+
+        // The real click goes to the cursor, so re-check the exact button after the scan.
+        if (ct.IsCancellationRequested || !PInvoke.GetCursorPos(out var pt)) return false;
+        var hit = NameAt(uia, pt);
+        return hit.Name == name && hit.Element != null && uia.CompareElements(button, hit.Element)
+            && PInvoke.GetCursorPos(out var final) && final == pt && !ct.IsCancellationRequested;
     }
 
     // Left click at the current cursor position (no ABSOLUTE flag: the cursor is already on the icon).
@@ -172,7 +211,7 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
 
     // Name of the UI Automation element under the cursor. A pinned button is named after its shortcut
     // ("Work"), a running one adds a suffix ("Work - 1 running window").
-    private static (string Name, string Class) NameAt(IUIAutomation uia, System.Drawing.Point pt)
+    private static (string Name, string Class, IUIAutomationElement? Element) NameAt(IUIAutomation uia, System.Drawing.Point pt)
     {
         var el = uia.ElementFromPoint(pt);
         var walker = uia.RawViewWalker;
@@ -188,20 +227,10 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
             string name;
             try { name = bstr.ToString() ?? ""; }
             finally { PInvoke.SysFreeString(bstr); }
-            if (name.Length > 0) return (name, cls);
+            if (name.Length > 0) return (name, cls, el);
             el = walker.GetParentElement(el);
         }
-        return ("", cls);
-    }
-
-    private static string? Match(List<(string Base, string Path)> pins, string name)
-    {
-        foreach (var (b, p) in pins)
-            if (name.Equals(b, StringComparison.OrdinalIgnoreCase) ||
-                name.Equals(b + " pinned", StringComparison.OrdinalIgnoreCase) ||          // Windows 11: "Work pinned"
-                name.StartsWith(b + " - ", StringComparison.OrdinalIgnoreCase))            // running: "Work - 1 running window pinned"
-                return p;
-        return null;
+        return ("", cls, null);
     }
 
     // A tray icon is named after its tooltip. Only an exact group name counts.
@@ -235,16 +264,20 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
         return _target != TargetPinned && OverTrayFlyout(pt);
     }
 
-    // Pinned taskbar shortcuts whose target is AppGroup.exe and that have arguments.
-    private static List<(string Base, string Path)> LoadPins()
+    // Keep other pins too: their names can rule out a click on an unrelated app.
+    private static TaskbarPins LoadPins(string[] groupNames)
     {
-        var list = new List<(string, string)>();
+        var pins = new TaskbarPins();
         string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                                   @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
-        if (!Directory.Exists(dir)) return list;
+        if (!Directory.Exists(dir)) return pins;
+
+        string[] files;
+        try { files = Directory.GetFiles(dir, "*.lnk"); }
+        catch (Exception ex) { Debug.WriteLine($"HoverOpen pins: {ex.Message}"); return pins; }
 
         dynamic? shell = null;
-        foreach (var file in Directory.GetFiles(dir, "*.lnk"))
+        foreach (var file in files)
         {
             try
             {
@@ -252,11 +285,14 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
                 dynamic link = shell.CreateShortcut(file);
                 string target = link.TargetPath ?? "";
                 string args = (link.Arguments ?? "").Trim();
-                bool ok = args.Length > 0 && Path.GetFileName(target).Equals("AppGroup.exe", StringComparison.OrdinalIgnoreCase);
-                if (ok) list.Add((Path.GetFileNameWithoutExtension(file), file));
+                pins.Add(file, target, args, groupNames);
             }
-            catch (Exception ex) { Debug.WriteLine($"HoverOpen pin {file}: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"HoverOpen pin {file}: {ex.Message}");
+                pins.Add(file, "", "", groupNames);   // unreadable shortcut can still veto a click
+            }
         }
-        return list;
+        return pins;
     }
 }

@@ -57,6 +57,7 @@ namespace AppGroup {
         private readonly IconHelper _iconHelper;
 
         private SupportDialogHelper _supportDialogHelper;
+        private DispatcherTimer _feedTimer;   // polls the update feed (UpdateFeed.cs)
         private IntPtr _hwnd;
         private NativeMethods.SubclassProc _subclassProc;
         private const int SUBCLASS_ID = 2;

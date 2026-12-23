@@ -122,16 +122,45 @@ namespace AppGroup {
             });
         }
         // Rebuilds every group's jump list by launching its shortcut with --sync-jumplist (see Main).
+        // That costs one process per group, so it is skipped while nothing shown in the lists has changed.
+        // Delete jumplist.stamp to force a rebuild.
         internal static void SyncGroupJumpLists() {
             try {
                 string groups = Path.Combine(AppPaths.BaseDataPath, "Groups");
                 if (!Directory.Exists(groups)) return;
-                foreach (string lnk in Directory.EnumerateFiles(groups, "*.lnk", SearchOption.AllDirectories))
+                string[] links = Directory.GetFiles(groups, "*.lnk", SearchOption.AllDirectories);
+
+                string stampPath = Path.Combine(AppPaths.BaseDataPath, "jumplist.stamp");   // not jl_*, those get deleted
+                string stamp = BuildJumpListStamp(links);
+                if (File.Exists(stampPath) && File.ReadAllText(stampPath) == stamp) return;
+
+                File.Delete(stampPath);   // if a launch below fails, the next sync tries again
+                foreach (string lnk in links)
                     Process.Start(new ProcessStartInfo(lnk, "--sync-jumplist") { UseShellExecute = true });
+                File.WriteAllText(stampPath, stamp);
             }
             catch (Exception ex) {
                 Debug.WriteLine($"SyncGroupJumpLists failed: {ex.Message}");
             }
+        }
+        // Everything the lists depend on: the build, exe location, language, Launch All, group ids and shortcuts.
+        private static string BuildJumpListStamp(string[] links) {
+            // Task.Run: this is also called on the UI thread, where blocking on the load directly would deadlock.
+            bool launchAll = Task.Run(() => SettingsHelper.LoadSettingsAsync()).GetAwaiter().GetResult().EnableLaunchAll;
+
+            var parts = new System.Collections.Generic.List<string> {
+                typeof(Program).Assembly.ManifestModule.ModuleVersionId.ToString(),
+                Environment.ProcessPath,
+                Loc.CurrentTag,
+                launchAll.ToString()
+            };
+            foreach (string lnk in links.OrderBy(l => l, StringComparer.OrdinalIgnoreCase)) {
+                int groupId = -1;
+                try { groupId = JsonConfigHelper.FindKeyByGroupName(Path.GetFileNameWithoutExtension(lnk)); }
+                catch { }   // shortcut without a matching group
+                parts.Add($"{lnk}|{File.GetLastWriteTimeUtc(lnk).Ticks}|{groupId}");
+            }
+            return string.Join("\n", parts);
         }
         // The jump list is shared by every AppGroup.exe launch (same app identity), so the last group
         // clicked leaves its items on the main app. Clearing it also removes the jl_ markers, so the

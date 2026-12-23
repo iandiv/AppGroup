@@ -53,24 +53,6 @@ namespace AppGroup {
             return "System";
         }
 
-        /// <summary>
-        /// Reads only the saved language, without the startup-registry side effects of LoadSettingsAsync,
-        /// so every process (popups, jump-list helpers) can pick its language cheaply at start.
-        /// </summary>
-        public static string ReadSavedLanguage() {
-            try {
-                if (File.Exists(SettingsPath)) {
-                    using var doc = JsonDocument.Parse(File.ReadAllText(SettingsPath));
-                    if (doc.RootElement.TryGetProperty("Language", out var value) && value.ValueKind == JsonValueKind.String)
-                        return value.GetString() ?? "System";
-                }
-            }
-            catch (Exception ex) {
-                System.Diagnostics.Debug.WriteLine($"Error reading saved language: {ex.Message}");
-            }
-            return "System";
-        }
-
         public static async Task<AppSettings> LoadSettingsAsync() {
             try {
                 var stamp = GetFileStamp();

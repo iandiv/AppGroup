@@ -241,6 +241,13 @@ namespace AppGroup {
             return false;
         }
 
+        /// <summary>Forgets every cached path, so icons are read from their source again. PNG files stay:
+        /// groups can point at them.</summary>
+        public static void Clear() {
+            lock (_cacheLock) { _iconCache.Clear(); }
+            SaveIconCacheNow();
+        }
+
         private static int _savePending;
         private static readonly object _saveLock = new object();
 

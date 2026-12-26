@@ -37,6 +37,8 @@ namespace AppGroup {
                 return;
             }
 
+            if (CommandLine.TryRun(cmdArgs)) return;
+
             bool isSilent = HasSilentFlag(cmdArgs);
 
             if (cmdArgs.Length <= 1 && !isSilent) {
@@ -142,6 +144,11 @@ namespace AppGroup {
             catch (Exception ex) {
                 Debug.WriteLine($"SyncGroupJumpLists failed: {ex.Message}");
             }
+        }
+        internal static void RebuildJumpLists() {
+            foreach (string f in Directory.EnumerateFiles(AppPaths.BaseDataPath, "jl_*")) File.Delete(f);
+            File.Delete(Path.Combine(AppPaths.BaseDataPath, "jumplist.stamp"));   // forces the sync below
+            SyncGroupJumpLists();
         }
         // Everything the lists depend on: the build, exe location, language, Launch All, group ids and shortcuts.
         private static string BuildJumpListStamp(string[] links) {

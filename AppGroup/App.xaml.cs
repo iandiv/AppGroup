@@ -107,7 +107,17 @@ namespace AppGroup {
                 }
                 else {
                     HidePopupWindow();
-                    ShowMainWindow();
+                    var settings = await SettingsHelper.LoadSettingsAsync();
+                    if (settings.SetupCompleted) ShowMainWindow();
+                    else {
+                        // The main window stays hidden until setup is finished, skipped or closed.
+                        var setup = new SetupWindow(settings, async () => {
+                            await Task.Delay(300);   // let the main window load before its picker and dialogs
+                            await EnsureMainWindow().Backup.ImportBackupAsync();
+                        });
+                        setup.Closed += (_, _) => ShowMainWindow();
+                        setup.Activate();
+                    }
                     StartPopupPreload();
                 }
             }

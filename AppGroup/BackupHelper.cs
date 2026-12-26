@@ -43,28 +43,7 @@ namespace AppGroup {
             var progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, Loc.T("BackupExporting"));
 
             try {
-                string appDataPath = AppPaths.BaseDataPath;
-                string configPath = Path.Combine(appDataPath, "appgroups.json");
-
-                string tempZipPath = Path.Combine(Path.GetTempPath(), $"AppGroup_Backup_{Guid.NewGuid()}.zip");
-
-                using (var archive = ZipFile.Open(tempZipPath, ZipArchiveMode.Create)) {
-                    if (File.Exists(configPath)) {
-                        archive.CreateEntryFromFile(configPath, "appgroups.json");
-                    }
-
-                    // Items in a group can point into any of these, so they all travel with the config.
-                    foreach (string folder in BackupFolders) {
-                        string folderPath = Path.Combine(appDataPath, folder);
-                        if (Directory.Exists(folderPath))
-                            AddDirectoryToZip(archive, folderPath, folder);
-                    }
-
-                    AddCustomIconsToZip(archive, configPath);
-                }
-
-                File.Copy(tempZipPath, backupFile.Path, true);
-                File.Delete(tempZipPath);
+                WriteBackup(backupFile.Path);
 
                 progress.Hide();
 
@@ -76,6 +55,31 @@ namespace AppGroup {
                 await ShowMessageDialogAsync(Loc.T("BackupExportFailedTitle"), Loc.T("BackupErrorOccurred", ex.Message));
                 Debug.WriteLine($"Backup export error: {ex}");
             }
+        }
+
+        public static void WriteBackup(string destination) {
+            string appDataPath = AppPaths.BaseDataPath;
+            string configPath = Path.Combine(appDataPath, "appgroups.json");
+
+            string tempZipPath = Path.Combine(Path.GetTempPath(), $"AppGroup_Backup_{Guid.NewGuid()}.zip");
+
+            using (var archive = ZipFile.Open(tempZipPath, ZipArchiveMode.Create)) {
+                if (File.Exists(configPath)) {
+                    archive.CreateEntryFromFile(configPath, "appgroups.json");
+                }
+
+                // Items in a group can point into any of these, so they all travel with the config.
+                foreach (string folder in BackupFolders) {
+                    string folderPath = Path.Combine(appDataPath, folder);
+                    if (Directory.Exists(folderPath))
+                        AddDirectoryToZip(archive, folderPath, folder);
+                }
+
+                AddCustomIconsToZip(archive, configPath);
+            }
+
+            File.Copy(tempZipPath, destination, true);
+            File.Delete(tempZipPath);
         }
 
         public async Task ImportBackupAsync() {
@@ -716,7 +720,7 @@ namespace AppGroup {
             }
         }
 
-        private void AddDirectoryToZip(ZipArchive archive, string sourceDirectoryPath, string entryPrefix) {
+        private static void AddDirectoryToZip(ZipArchive archive, string sourceDirectoryPath, string entryPrefix) {
             string[] files = Directory.GetFiles(sourceDirectoryPath, "*", SearchOption.AllDirectories);
 
             foreach (string filePath in files) {

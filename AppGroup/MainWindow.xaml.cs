@@ -404,6 +404,21 @@ namespace AppGroup {
                             });
                             return (IntPtr)1;
                         }
+                        if (command == "__CLEAR_CACHE__") {
+                            IconCache.Clear();
+                            return (IntPtr)1;
+                        }
+                        if (command == "__IMPORT_BACKUP__") {
+                            DispatcherQueue.TryEnqueue(() => {
+                                ShowKeepingState();
+                                NativeMethods.SetForegroundWindow(_hwnd);
+                                this.AppWindow.IsShownInSwitchers = true;
+                                // Low: the window needs its XamlRoot before the progress dialog can show
+                                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                                    async () => await Backup.ImportBackupAsync());
+                            });
+                            return (IntPtr)1;
+                        }
                         const string showPage = "__SHOW_PAGE__|";
                         if (command != null && command.StartsWith(showPage)) {
                             string page = command.Substring(showPage.Length);

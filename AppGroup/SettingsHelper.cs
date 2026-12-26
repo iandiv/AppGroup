@@ -22,6 +22,7 @@ namespace AppGroup {
             public string PopupTheme { get; set; } = "WindowsMode";
             public bool PopupAccentBackground { get; set; } = true;
             public bool EnableLaunchAll { get; set; } = false;
+            public bool SetupCompleted { get; set; } = true;   // false only on a new install
             public string Language { get; set; } = "System"; // "System" (follow Windows) or a tag such as "es", "zh-CN"
         }
 
@@ -57,7 +58,10 @@ namespace AppGroup {
             try {
                 var stamp = GetFileStamp();
                 if (stamp == default) {   // no file yet
-                    _currentSettings = new AppSettings();
+                    // Someone who already has groups is not a new user, even without a settings file.
+                    string groups = Path.Combine(AppPaths.BaseDataPath, "appgroups.json");
+                    bool newInstall = !File.Exists(groups) || File.ReadAllText(groups).Trim() is "" or "{}";
+                    _currentSettings = new AppSettings { SetupCompleted = !newInstall };
                     await SaveSettingsAsync(_currentSettings);
                 }
                 else if (_currentSettings == null || stamp != _loadedStamp) {

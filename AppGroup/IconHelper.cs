@@ -1643,6 +1643,8 @@ namespace AppGroup {
                     }
                 }
 
+                if (iconPreviewImage == null) return outputPath;   // command line: there is no preview to update
+
                 StorageFile iconFile = await StorageFile.GetFileFromPathAsync(outputPath);
                 BitmapImage gridIcon = new BitmapImage();
                 using (var stream = await iconFile.OpenReadAsync()) {

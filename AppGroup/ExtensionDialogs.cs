@@ -24,6 +24,7 @@ internal static class ExtensionDialogs {
             bool update = current != null;
             string newVer = string.IsNullOrEmpty(pkg.Version) ? Loc.T("ExtUnknownVersion") : pkg.Version;
             string curVer = update && !string.IsNullOrEmpty(current) ? current! : Loc.T("ExtUnknownVersion");
+            bool downgrade = ExtensionUpdateChecker.IsOlder(pkg.Version, current);
 
             string sub = !string.IsNullOrEmpty(pkg.Description) ? pkg.Description
                 : update ? Loc.T("ExtSubUpdate") : Loc.T("ExtSubInstall");
@@ -108,8 +109,8 @@ internal static class ExtensionDialogs {
                 MaxHeight = Math.Max(200, Math.Min(420, xamlRoot.Size.Height - 280))
             };
 
-            return await CustomDialog.ShowAsync(xamlRoot, update ? Loc.T("ExtDlgUpdateTitle") : Loc.T("ExtDlgInstallTitle"),
-                scroll, Loc.T("DialogCancel"), update ? Loc.T("ExtUpdate") : Loc.T("ExtInstall"), card: false, onConfirm: p => install(pkg, p),
+            return await CustomDialog.ShowAsync(xamlRoot, downgrade ? Loc.T("ExtDlgDowngradeTitle") : update ? Loc.T("ExtDlgUpdateTitle") : Loc.T("ExtDlgInstallTitle"),
+                scroll, Loc.T("DialogCancel"), downgrade ? Loc.T("ExtDowngrade") : update ? Loc.T("ExtUpdate") : Loc.T("ExtInstall"), card: false, onConfirm: p => install(pkg, p),
                 consentText: Loc.T("ExtConsent"));
         }
         finally {

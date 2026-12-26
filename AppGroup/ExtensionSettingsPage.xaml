@@ -40,14 +40,13 @@
                 <local:FlowPanel HorizontalSpacing="12" VerticalSpacing="2">
                     <TextBlock x:Name="AuthorText" FontSize="13" VerticalAlignment="Center"/>
                     <HyperlinkButton x:Name="WebsiteLink" FontSize="13" Padding="0" Visibility="Collapsed"/>
-                    <!-- The version is a link to its release page, in the text color and without underline. Set by BuildVersionLink(). -->
-                    <HyperlinkButton x:Name="VersionLink" Padding="0" FontSize="13" Opacity="0.7" VerticalAlignment="Center">
-                        <HyperlinkButton.Resources>
-                            <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="TextFillColorPrimaryBrush"/>
-                            <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="TextFillColorPrimaryBrush"/>
-                            <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="TextFillColorPrimaryBrush"/>
-                        </HyperlinkButton.Resources>
-                    </HyperlinkButton>
+                    <!-- Installed version. The menu installs another version; filled by BuildVersionMenu() -->
+                    <DropDownButton x:Name="VersionButton" Padding="6,0,4,0" FontSize="13" MinHeight="0" VerticalAlignment="Center"
+                                    Background="Transparent" BorderThickness="0">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout x:Name="VersionMenu" Placement="BottomEdgeAlignedLeft"/>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
                     <!-- Update available, Restart required, Disabled after errors: filled by BuildBadges() -->
                     <local:FlowPanel x:Name="BadgesHost" HorizontalSpacing="8" VerticalSpacing="2" VerticalAlignment="Center" Visibility="Collapsed"/>
                 </local:FlowPanel>

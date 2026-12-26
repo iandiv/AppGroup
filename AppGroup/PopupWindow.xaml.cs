@@ -1717,8 +1717,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
         private async Task UpdateShortcutAndConfig(string groupName, IList<PopupItem> items, string newIconPath, int gridSize) {
             try {
-                string localAppDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string groupsFolder = Path.Combine(localAppDataPath, "AppGroup", "Groups");
+                string groupsFolder = Path.Combine(AppPaths.BaseDataPath, "Groups");
                 string groupFolder = Path.Combine(groupsFolder, groupName);
                 if (!Directory.Exists(groupFolder)) return;
 

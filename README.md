@@ -256,7 +256,7 @@ Download from the [latest release](https://github.com/iandiv/AppGroup/releases/l
 AppGroup and its extensions are updated separately.
 
 - **AppGroup:** on **About**, use **Check for updates** and **Download**. AppGroup picks the matching Setup or Portable package (including the Bundled variant) and checks its SHA-256 digest when GitHub provides one. Setup launches its installer; Portable keeps its `config` and restarts after the update when its folder is writable. If self-update isn't available, AppGroup opens the GitHub release page. You can also turn on **Check for updates on startup**.
-- **Extensions:** in **Extensions > Installed**, use **Check for updates**, then **Update** on an extension. This updates extensions only, not AppGroup itself.
+- **Extensions:** in **Extensions > Installed**, use **Check for updates**, then **Update** on an extension. This updates extensions only, not AppGroup itself. To go back to an older version of an extension, open its settings page and pick one from the version dropdown.
 
 <p align="center">
   <img width="420" alt="About page with update check" src="https://github.com/user-attachments/assets/228268c7-faa4-4716-8855-efc9fac236a1" />

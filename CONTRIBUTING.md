@@ -43,7 +43,7 @@ Community/
 
 ### Release name and notes
 
-Browse has no icon and no manifest-driven card. It shows the **release name** as the title and the **first line of the release notes** as the description. In your PR description, write:
+Browse has no icon and no manifest-driven card. It shows the **release name** as the title and the **first line of the release notes** as the description (HTML comments such as `<!--agxrelease-->` are skipped). In your PR description, write:
 
 - **Release name:** a short, plain name (for example `Show on Tray`).
 - **First line of the notes:** one sentence on what it does.
@@ -68,7 +68,7 @@ The maintainer uses both when publishing the release.
 
 ### Updating a listed extension
 
-Open a new PR that changes the source, raises `version`, and adds a `changelog` entry with the same version. See [Publish updates](AGX_DEVELOPER_GUIDE.md#publish-updates-github-releases) for how versions and tags work. After merge, a maintainer publishes `agx-<id>-v<new version>`. Users then see the update in the app.
+Open a new PR that changes the source, raises `version`, and adds a `changelog` entry with the same version. See [Publish updates](AGX_DEVELOPER_GUIDE.md#publish-updates-github-releases) for how versions and tags work. After merge, a maintainer publishes `agx-<id>-v<new version>`. Users then see the update in the app. Earlier releases stay published, because users can go back to them from the extension's settings page.
 
 ### Removing an extension
 

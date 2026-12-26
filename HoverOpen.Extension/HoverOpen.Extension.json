@@ -2,9 +2,17 @@
   "id": "HoverOpen",
   "name": "Hover to Open",
   "description": "Open an AppGroup group by hovering its taskbar pinned icon or tray icon",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "IanDiv",
   "changelog": [
+    {
+      "version": "1.0.2",
+      "date": "2026-12-26",
+      "changes": [
+        "Fixed: a pinned group whose name is part of another pinned group's name (for example \"test\" and \"group test\") no longer stops both from opening on hover; each icon now opens its own group",
+        "Fixed: with the primary mouse button set to right, hovering a group opens it instead of its jump list"
+      ]
+    },
     {
       "version": "1.0.1",
       "date": "2026-12-15",

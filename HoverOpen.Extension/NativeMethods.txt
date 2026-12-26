@@ -8,5 +8,6 @@ FindWindowEx
 SysFreeString
 SendInput
 GetAsyncKeyState
+GetSystemMetrics
 WindowFromPoint
 GetAncestor

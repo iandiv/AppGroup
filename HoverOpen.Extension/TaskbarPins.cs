@@ -31,20 +31,30 @@ internal sealed class TaskbarPins
     {
         if (!HasGroups || string.IsNullOrWhiteSpace(label)) return null;
         label = label.Normalize();
-        string? match = null;
-        foreach (var (group, path) in _groups)
-        {
-            if (!HasWholeName(label, group)) continue;
-            if (match != null) return null;   // more than one group fits
+        var best = Owner(label);
+        if (best == null) return null;
 
-            // HoverOpen sends a real click. Even if Explorer shortens "Work Hub"
-            // to "Work", the presence of that other pin makes it unsafe to click.
-            foreach (string other in _others)
-                if (other.Contains(group, StringComparison.OrdinalIgnoreCase) || HasWholeName(label, other))
-                    return null;
-            match = path;
+        // HoverOpen sends a real click. Even if Explorer shortens "Work Hub"
+        // to "Work", the presence of that other pin makes it unsafe to click.
+        foreach (string other in _others)
+            if (other.Contains(best.Value.Name, StringComparison.OrdinalIgnoreCase) || HasWholeName(label, other))
+                return null;
+        return best.Value.Path;
+    }
+
+    // The group a label belongs to: the longest group name found in it as a whole name, so the label
+    // of "group test" is not also taken for the group "test". Null when none fits or two groups tie.
+    private (string Name, string Path)? Owner(string label)
+    {
+        (string Name, string Path)? best = null;
+        bool tie = false;
+        foreach (var group in _groups)
+        {
+            if (!HasWholeName(label, group.Name)) continue;
+            if (best == null || group.Name.Length > best.Value.Name.Length) { best = group; tie = false; }
+            else if (group.Name.Length == best.Value.Name.Length) tie = true;
         }
-        return match;
+        return tie ? null : best;
     }
 
     // Explorer may mirror a pin once on each taskbar. A second hit on one bar,
@@ -65,6 +75,9 @@ internal sealed class TaskbarPins
                 if (string.IsNullOrWhiteSpace(value)) return false;
                 string text = value.Normalize();
                 if (!HasWholeName(text, group)) continue;
+                // A longer pinned group that contains this name ("group test" for "test") is another button.
+                var owner = Owner(text);
+                if (owner != null && owner.Value.Path != path) continue;
                 if (hit || !text.Equals(label, StringComparison.OrdinalIgnoreCase)) return false;
                 hit = seen = true;
             }

@@ -8,6 +8,7 @@ using System.IO.Compression;
 using System.IO.MemoryMappedFiles;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Runtime.Loader;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -46,6 +47,7 @@ internal sealed class ExtensionEntry {
     public string? IconPath;
     public string? IconGlyph;
     public string Author = "", Website = "";
+    public bool Reviewed;   // bundled or downloaded from the official repo's releases; never read from the manifest
     public string Repo = "iandiv/AppGroup";   // where this extension's releases are published; manifest "repo" overrides it
     public List<ChangelogEntry> Changelog = new();
     public string[] Handles = Array.Empty<string>();
@@ -369,6 +371,10 @@ internal static class ExtensionManager {
             OwnValues = e.Settings.ToDictionary(d => d.Key, d => (object?)ReadValue(e.SettingsFile, d))
         };
     }
+    // Written by InstallCore. It cannot come from a package (only "<dllBase>.*" files are copied there), and every install
+    // removes it (RemoveFiles keeps only settings.json).
+    private const string ReviewedMarker = ".reviewed";
+
     public static IReadOnlyCollection<ExtensionEntry> Discover() {
         var previous = _all;
         var fresh = new Dictionary<string, ExtensionEntry>(StringComparer.OrdinalIgnoreCase);
@@ -398,6 +404,7 @@ internal static class ExtensionManager {
                     };
                     e.Author = n["author"]?.GetValue<string>() ?? "";
                     e.Website = n["website"]?.GetValue<string>() ?? "";
+                    e.Reviewed = File.Exists(Path.Combine(dir, ReviewedMarker));
                     string repo = n["repo"]?.GetValue<string>() ?? "";
                     if (Regex.IsMatch(repo, @"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")) e.Repo = repo;
                     e.Changelog = ParseChangelog(n["changelog"]);
@@ -1188,6 +1195,8 @@ internal static class ExtensionManager {
                 // Release builds keep the rule below: only a newer shipped version replaces the installed one, and an uninstalled extension stays removed.
 #else
                 if (!fresh) {
+                    // Installed before the marker existed: mark it only if its DLL is exactly the shipped one.
+                    if (SameAsShipped(tmp, installedMf!)) File.WriteAllBytes(Path.Combine(target, ReviewedMarker), Array.Empty<byte>());
                     // The marker holds the last shipped version seen, so a version the user downgraded to is not replaced again.
                     string seen = File.Exists(marker) ? File.ReadAllText(marker) : "";
                     Directory.CreateDirectory(SeededDir);   // already installed (maybe updated from GitHub): uninstalling it must not bring the shipped copy back
@@ -1199,7 +1208,7 @@ internal static class ExtensionManager {
                 else if (File.Exists(marker)) { Debug.WriteLine($"Seed {id}: skipped, it was uninstalled earlier (.seeded marker)"); continue; }   // the user uninstalled it
 #endif
 
-                var r = InstallCore(tmp, null);
+                var r = InstallCore(tmp, null, reviewed: true);
                 if (!r.Success) { Debug.WriteLine($"Seed {id}: {r.Message}"); continue; }
                 Directory.CreateDirectory(SeededDir);
                 File.WriteAllText(marker, pkg.Version);
@@ -1214,6 +1223,16 @@ internal static class ExtensionManager {
                 try { if (pkg?.IconPath != null) File.Delete(pkg.IconPath); } catch { }
             }
         }
+    }
+
+    private static bool SameAsShipped(string agxPath, string installedManifest) {
+        using var zip = ZipFile.OpenRead(agxPath);
+        if (FindDll(zip) is not { } name || Entry(zip, name) is not { } entry) return false;
+        string installed = Path.ChangeExtension(installedManifest, ".dll");
+        if (!File.Exists(installed)) return false;
+        using var shipped = entry.Open();
+        using var current = File.OpenRead(installed);
+        return SHA256.HashData(shipped).AsSpan().SequenceEqual(SHA256.HashData(current));
     }
 
     // ───────────── file removal (a loaded DLL can be moved but not deleted) ─────────────
@@ -1362,8 +1381,8 @@ internal static class ExtensionManager {
 
     public static string? InstalledVersion(string id) => _all.TryGetValue(id, out var e) ? e.Version : null;
 
-    public static async Task<ExtInstallResult> InstallAsync(string agxPath, IProgress<(int Percent, string Text)>? progress = null) {
-        var result = await Task.Run(() => InstallCore(agxPath, progress));
+    public static async Task<ExtInstallResult> InstallAsync(string agxPath, IProgress<(int Percent, string Text)>? progress = null, bool reviewed = false) {
+        var result = await Task.Run(() => InstallCore(agxPath, progress, reviewed));
         if (result.Success) {
             Discover();
             // Start what is not loaded yet, same as SetEnabled(true) does. A loaded extension keeps the
@@ -1375,7 +1394,7 @@ internal static class ExtensionManager {
         }
         return result;
     }
-    private static ExtInstallResult InstallCore(string agxPath, IProgress<(int Percent, string Text)>? progress) {
+    private static ExtInstallResult InstallCore(string agxPath, IProgress<(int Percent, string Text)>? progress, bool reviewed = false) {
         string temp = Path.Combine(Path.GetTempPath(), "AppGroup_ext_" + Guid.NewGuid().ToString("N"));
         try {
             progress?.Report((5, Loc.T("ExtProgReading")));
@@ -1472,6 +1491,8 @@ internal static class ExtensionManager {
                 if (strayDlls) warning += " " + Loc.T("ExtWarnStrayDlls");
                 if (nativeCount > 0) warning += " " + Loc.T("ExtWarnNative");
             }
+
+            if (reviewed) File.WriteAllBytes(Path.Combine(target, ReviewedMarker), Array.Empty<byte>());
 
             progress?.Report((100, Loc.T("ExtProgDone")));
             string name = n["name"]?.GetValue<string>() ?? id;

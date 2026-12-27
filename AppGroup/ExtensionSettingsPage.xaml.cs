@@ -73,9 +73,12 @@ namespace AppGroup {
             else AuthorText.Inlines.Add(new Run { Text = label });
 
             AuthorText.Opacity = hasAuthor || hasSite ? 1 : 0.6;
-            ToolTipService.SetToolTip(AuthorText, hasSite
-                ? Loc.T("ExtAuthorTipSite", uri.Host)
+            ToolTipService.SetToolTip(AuthorText,
+                _ext.Reviewed ? (hasSite ? $"{uri.Host} · {Loc.T("ExtReviewed")}" : Loc.T("ExtReviewed"))
+                : hasSite ? Loc.T("ExtAuthorTipSite", uri.Host)
                 : Loc.T("ExtAuthorTip"));
+            ReviewedIcon.Visibility = _ext.Reviewed ? Visibility.Visible : Visibility.Collapsed;
+            ToolTipService.SetToolTip(ReviewedIcon, Loc.T("ExtReviewed"));
 
             BuildVersionMenu();
             _ = LoadVersionsAsync();
@@ -245,7 +248,7 @@ namespace AppGroup {
                 }
                 string file = path;
                 await ExtensionDialogs.ConfirmInstallAsync(this.XamlRoot, file,
-                    async (pkg, p) => ExtensionsPage.ToOutcome(pkg, await ExtensionManager.InstallAsync(file, p)));
+                    async (pkg, p) => ExtensionsPage.ToOutcome(pkg, await ExtensionManager.InstallAsync(file, p, ExtensionUpdateChecker.IsOfficial(u.AssetUrl))));
             }
             finally {
                 ExtensionsPage._downloads.Remove(u.Id);

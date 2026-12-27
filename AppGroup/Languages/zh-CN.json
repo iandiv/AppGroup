@@ -359,6 +359,7 @@
   "ExtAuthorNotStated": "未注明作者",
   "ExtAuthorTipSite": "{0} · 作者和网站由扩展包自行声明，未经验证",
   "ExtAuthorTip": "由扩展包自行声明，未经验证",
+  "ExtReviewed": "已由 AppGroup 审核",
   "ExtViewRelease": "在 GitHub 上查看此版本",
   "ExtRestoreDefault": "恢复默认值（{0}）",
   "ExtEmptyValue": "空",

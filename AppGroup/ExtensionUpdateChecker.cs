@@ -66,6 +66,10 @@ internal static class ExtensionUpdateChecker {
             ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0), Math.Max(v.Revision, 0))
             : null;
 
+    /// <summary>True for an asset of a release in the official repo, which only maintainers publish.</summary>
+    public static bool IsOfficial(string assetUrl) =>
+        assetUrl.StartsWith($"https://github.com/{DefaultRepo}/releases/download/", StringComparison.OrdinalIgnoreCase);
+
     public static bool IsOlder(string? a, string? b) => Parse(a) is { } x && Parse(b) is { } y && x < y;
     public static bool IsSame(string? a, string? b) => Parse(a) is { } x && x == Parse(b);
 

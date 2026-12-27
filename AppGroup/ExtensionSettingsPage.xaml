@@ -38,7 +38,12 @@
             <StackPanel Grid.Column="1" Spacing="4">
                 <TextBlock x:Name="NameText" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap"/>
                 <local:FlowPanel HorizontalSpacing="12" VerticalSpacing="2">
-                    <TextBlock x:Name="AuthorText" FontSize="13" VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <TextBlock x:Name="AuthorText" FontSize="13" VerticalAlignment="Center"/>
+                        <!-- Shown when ExtensionEntry.Reviewed -->
+                        <FontIcon x:Name="ReviewedIcon" Glyph="&#xE73E;" FontSize="12" Visibility="Collapsed"
+                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                    </StackPanel>
                     <HyperlinkButton x:Name="WebsiteLink" FontSize="13" Padding="0" Visibility="Collapsed"/>
                     <!-- Installed version. The menu installs another version; filled by BuildVersionMenu() -->
                     <DropDownButton x:Name="VersionButton" Padding="6,0,4,0" FontSize="13" MinHeight="0" VerticalAlignment="Center"

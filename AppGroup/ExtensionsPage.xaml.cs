@@ -156,7 +156,7 @@ namespace AppGroup {
                 }
                 string file = path;
                 await ExtensionDialogs.ConfirmInstallAsync(this.XamlRoot, file,
-                    async (pkg, p) => ToOutcome(pkg, await ExtensionManager.InstallAsync(file, p)));
+                    async (pkg, p) => ToOutcome(pkg, await ExtensionManager.InstallAsync(file, p, ExtensionUpdateChecker.IsOfficial(u.AssetUrl))));
             }
             finally {
                 _downloads.Remove(u.Id);

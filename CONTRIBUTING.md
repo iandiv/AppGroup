@@ -15,7 +15,7 @@ You can always share a `.agx` in any other way (users install it with **Install 
 
 ### Why we review
 
-Extensions run inside AppGroup with the same privileges as AppGroup itself. There is no sandbox, and installing one only asks the user to confirm that they trust the author (see [section 18 of the guide](AGX_DEVELOPER_GUIDE.md#18-trust-and-security)). Browse is the place where users expect an extension to have been looked at, so every listed extension is built from source that a maintainer has read.
+Extensions run inside AppGroup with the same privileges as AppGroup itself. There is no sandbox, and installing one only asks the user to confirm that they trust the author (see [section 18 of the guide](AGX_DEVELOPER_GUIDE.md#18-trust-and-security)). Browse is the place where users expect an extension to have been looked at, so every listed extension is built from source that a maintainer has read. AppGroup shows a **Reviewed by AppGroup** check mark on the settings page of extensions that are bundled or downloaded from this repository; **Install from file** never gets it.
 
 ### How it works
 

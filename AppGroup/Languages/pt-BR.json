@@ -359,6 +359,7 @@
   "ExtAuthorNotStated": "Autor não informado",
   "ExtAuthorTipSite": "{0} · autor e site são informados pelo pacote, não verificados",
   "ExtAuthorTip": "Informado pelo pacote, não verificado",
+  "ExtReviewed": "Revisado pelo AppGroup",
   "ExtViewRelease": "Ver esta versão no GitHub",
   "ExtRestoreDefault": "Restaurar padrão ({0})",
   "ExtEmptyValue": "vazio",

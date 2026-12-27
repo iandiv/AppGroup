@@ -359,6 +359,7 @@
   "ExtAuthorNotStated": "未註明作者",
   "ExtAuthorTipSite": "{0} · 作者和網站由擴充功能套件自行宣告，未經驗證",
   "ExtAuthorTip": "由擴充功能套件自行宣告，未經驗證",
+  "ExtReviewed": "已由 AppGroup 審核",
   "ExtViewRelease": "在 GitHub 上檢視此版本",
   "ExtRestoreDefault": "恢復預設值（{0}）",
   "ExtEmptyValue": "空",

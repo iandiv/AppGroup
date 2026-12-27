@@ -300,6 +300,15 @@ namespace AppGroup {
             _window.SystemBackdrop = null;
         }
 
+        // Releases the backdrop controller and the subclass before the window is closed.
+        public void Detach() {
+            CleanupSystemBackdrop();
+            RemoveWindowSubclass(_hWnd, _subClassDelegate, 0);
+        }
+
+        [DllImport("Comctl32.dll", SetLastError = true)]
+        private static extern bool RemoveWindowSubclass(IntPtr hWnd, SUBCLASSPROC pfnSubclass, uint uIdSubclass);
+
         private void CenterOnScreen() {
             var displayArea = DisplayArea.GetFromWindowId(_appWindow.Id, DisplayAreaFallback.Primary);
             var centerX = (displayArea.WorkArea.Width - _appWindow.Size.Width) / 2;

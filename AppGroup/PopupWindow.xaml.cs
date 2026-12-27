@@ -232,6 +232,7 @@ namespace AppGroup {
         private static NativeMethods.POINT _lastClickPos;
         private static IntPtr _mouseHookHandle;
         private static NativeMethods.LowLevelMouseProc _mouseHookProc;
+        private static Thread _mouseHookThread;
 
         private static bool _isPopupCurrentlyOpen = false;
         private static int _openSeq;
@@ -243,16 +244,9 @@ namespace AppGroup {
         private static DateTime _lastClickAt = DateTime.MinValue;
         public PopupWindow(string groupFilter = null) {
             InitializeComponent();
-            Loc.FollowDirection(MainGrid);
+            _unfollowDirection = Loc.FollowDirection(MainGrid);
 
-            if (_mouseHookHandle == IntPtr.Zero) {
-                _mouseHookProc = MouseHookCallback;
-                _mouseHookHandle = NativeMethods.SetWindowsHookEx(
-                    NativeMethods.WH_MOUSE_LL,
-                    _mouseHookProc,
-                    NativeMethods.GetModuleHandle(null),
-                    0);
-            }
+            StartMouseHook();
             _groupFilter = groupFilter;
             this.Title = "Popup Window";
 
@@ -390,6 +384,38 @@ namespace AppGroup {
                 Debug.WriteLine($"PreloadLastGroupAsync error: {ex.Message}");
             }
         }
+        // Windows holds every mouse event until the thread that installed a low-level hook has handled it,
+        // so the hook gets its own thread: a busy UI thread must not make the mouse stutter.
+        private static void StartMouseHook() {
+            if (_mouseHookThread != null) return;
+            _mouseHookThread = new Thread(() => {
+                _mouseHookProc = MouseHookCallback;
+                _mouseHookHandle = NativeMethods.SetWindowsHookEx(
+                    NativeMethods.WH_MOUSE_LL,
+                    _mouseHookProc,
+                    NativeMethods.GetModuleHandle(null),
+                    0);
+                if (_mouseHookHandle == IntPtr.Zero) {
+                    Debug.WriteLine($"Mouse hook failed: {Marshal.GetLastWin32Error()}");
+                    return;
+                }
+                // The callback is delivered through this message loop; it runs until the process exits.
+                while (GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { }
+            }) { IsBackground = true, Name = "MouseHook", Priority = ThreadPriority.AboveNormal };
+            _mouseHookThread.Start();
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        private struct HookThreadMessage {
+            public IntPtr hwnd;
+            public uint message;
+            public IntPtr wParam;
+            public IntPtr lParam;
+            public uint time;
+            public NativeMethods.POINT pt;
+        }
+        [DllImport("user32.dll", EntryPoint = "GetMessageW")]
+        private static extern int GetMessage(out HookThreadMessage msg, IntPtr hWnd, uint min, uint max);
+
         private static IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam) {
             if (nCode >= 0 && wParam == (IntPtr)NativeMethods.WM_LBUTTONDOWN) {
                 var hook = Marshal.PtrToStructure<NativeMethods.MSLLHOOKSTRUCT>(lParam);
@@ -1691,8 +1717,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
         private async Task UpdateShortcutAndConfig(string groupName, IList<PopupItem> items, string newIconPath, int gridSize) {
             try {
-                string localAppDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string groupsFolder = Path.Combine(localAppDataPath, "AppGroup", "Groups");
+                string groupsFolder = Path.Combine(AppPaths.BaseDataPath, "Groups");
                 string groupFolder = Path.Combine(groupsFolder, groupName);
                 if (!Directory.Exists(groupFolder)) return;
 
@@ -2131,11 +2156,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             var clickPos = _lastClickPos;
 
             if (_openSubPopups.TryGetValue(groupName, out var existing)) {
-                NativeMethods.PositionWindowOffScreen(existing.GetWindowHandle());
-                existing.Hide();
-                existing._openSubPopups.Clear();
-                existing._isLoaded = false;
-                existing._parentPopup = null;
+                existing.DisposeSubPopup();
                 _openSubPopups.Remove(groupName);
             }
 
@@ -2149,6 +2170,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
 
             var settings = await SettingsHelper.LoadSettingsAsync();
+            if (subPopup._disposed) return;   // closed while the settings were loading
             if (!settings.EnableWindowSlideAnimation || !_wasLaunchedFromTaskbar) {
                 int disableTransitions = 1;
                 NativeMethods.DwmSetWindowAttribute(subPopup.GetWindowHandle(),
@@ -2169,8 +2191,12 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
             // Pre-load config, then activate
             subPopup.DispatcherQueue.TryEnqueue(async () => {
-                await subPopup.LoadConfigurationForSubPopup();
-                subPopup.Activate();
+                try {
+                    if (subPopup._disposed) return;
+                    await subPopup.LoadConfigurationForSubPopup();
+                    if (!subPopup._disposed) subPopup.Activate();
+                }
+                catch (Exception ex) { Debug.WriteLine($"Sub-popup open failed: {ex.Message}"); }
             });
         }
         internal async Task LoadConfigurationForSubPopup() {
@@ -2280,18 +2306,47 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             return false;
         }
 
+        private readonly Action _unfollowDirection;
+        private bool _disposed;
+
+        // Sub-popups only: the root popup is reused, a sub-popup is created per open and must be closed.
+        private void DisposeSubPopup() {
+            if (_disposed) return;
+            _disposed = true;
+
+            foreach (var child in _openSubPopups.Values.ToList()) child.DisposeSubPopup();
+            _openSubPopups.Clear();
+
+            _windowCts.Cancel();
+            _badgeTimer?.Stop();
+            StopEntranceStoryboard();
+            CleanupUISettings();
+            Activated -= Window_Activated;
+
+            NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
+            this.Hide();
+            ClearContent();
+            _parentPopup = null;
+
+            // Deferred: this can run inside one of this window's own event handlers
+            DispatcherQueue.TryEnqueue(() => {
+                try {
+                    _unfollowDirection();
+                    if (_subclassProc != null)
+                        NativeMethods.RemoveWindowSubclass(_hwnd, _subclassProc, (IntPtr)SUBCLASS_ID);
+                    _windowHelper.Detach();
+                    Close();
+                }
+                catch (Exception ex) { Debug.WriteLine($"Sub-popup close failed: {ex.Message}"); }
+            });
+        }
+
         private void CloseAllChildrenRecursive(Dictionary<string, PopupWindow> subs) {
             SetExtItem(null);
             ExtensionManager.CloseAll();
             foreach (var sub in subs.Values.ToList()) {
                 CloseAllChildrenRecursive(sub._openSubPopups);
-                sub._openSubPopups.Clear();
-                sub._parentPopup = null;
-                sub._isLoaded = false;
-                NativeMethods.PositionWindowOffScreen(sub.GetWindowHandle());
-                var offscreen = sub.GetOffscreenSize();
-                sub.AppWindow.Resize(new SizeInt32(offscreen.Width, offscreen.Height));
-                sub.Hide();
+                sub.DisposeSubPopup();
             }
         }
 

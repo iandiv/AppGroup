@@ -57,7 +57,6 @@ namespace AppGroup {
         private readonly IconHelper _iconHelper;
 
         private SupportDialogHelper _supportDialogHelper;
-        private DispatcherTimer _feedTimer;   // polls the update feed (UpdateFeed.cs)
         private IntPtr _hwnd;
         private NativeMethods.SubclassProc _subclassProc;
         private const int SUBCLASS_ID = 2;
@@ -71,6 +70,9 @@ namespace AppGroup {
         public IntPtr Hwnd => _hwnd;
         public CancellationToken CloseToken => _windowCloseCts.Token;
         internal BackupHelper Backup => _backupHelper;
+
+        // Set by a silent start, which runs the startup update check itself (App.xaml.cs).
+        internal static bool StartupUpdateCheckHandled;
 
         public MainWindow() {
             InitializeComponent();
@@ -99,6 +101,9 @@ namespace AppGroup {
                 if (action == "settings") DispatcherQueue.TryEnqueue(() => ShowExtensionSettings(id));
             };
             UpdateChecker.Changed += () => DispatcherQueue.TryEnqueue(UpdateAboutBadge);   // an AppGroup update check finished
+            // The window may be created long after those events were raised, so show what is already known.
+            UpdateAboutBadge();
+            UpdateExtensionsBadge();
             _hwnd = WindowNative.GetWindowHandle(this);
             SubclassWindow();
             _backupHelper = new BackupHelper(this);
@@ -120,13 +125,9 @@ namespace AppGroup {
             ThemeHelper.UpdateTitleBarColors(this);
 
             _supportDialogHelper = new SupportDialogHelper(this);
-            NativeMethods.SetCurrentProcessExplicitAppUserModelID("AppGroup.Main");
             this.AppWindow.Closing += AppWindow_Closing;
             SetWindowIcon();
-            _ = CheckForUpdatesOnStartupAsync();
-            _feedTimer = new DispatcherTimer { Interval = UpdateFeed.Interval };
-            _feedTimer.Tick += (_, _) => _ = UpdateFeed.PollAsync();
-            _feedTimer.Start();
+            if (!StartupUpdateCheckHandled) _ = CheckForUpdatesOnStartupAsync();
         }
         // Safe mode and "an extension was blamed" never happen together (SafeMode = dirty && !culprit).
         private void ShowStartupNotice() {
@@ -159,7 +160,20 @@ namespace AppGroup {
         }
 
         private void NavView_Loaded(object sender, RoutedEventArgs e) {
-            NavView.SelectedItem = NavView.MenuItems[0];
+            if (ContentFrame.Content == null) {
+                NavView.SelectedItem = NavView.MenuItems[0];
+                return;
+            }
+            // A page was requested before the window was first shown (editor, tray page): keep it, only highlight its item.
+            object item = ContentFrame.Content switch {
+                SettingsPage => NavView.SettingsItem,
+                ExtensionsPage or ExtensionSettingsPage => NavView.MenuItems[1],
+                AboutPage => NavView.FooterMenuItems[0],
+                _ => NavView.MenuItems[0]
+            };
+            _revertingNav = true;   // SelectionChanged must not navigate
+            try { NavView.SelectedItem = item; }
+            finally { _revertingNav = false; }
         }
         private void UpdateBreadcrumb(object page, object parameter) {
             (string root, string leaf) = page switch {
@@ -284,7 +298,9 @@ namespace AppGroup {
 
         // Lets tray or other callers open Settings, which used to be a dialog.
         public void ShowSettings() {
-            NavView.SelectedItem = NavView.SettingsItem;
+            // The Settings item doesn't exist until the window has loaded once: go to the page directly then.
+            if (NavView.SettingsItem == null) NavigateTo(typeof(SettingsPage));
+            else NavView.SelectedItem = NavView.SettingsItem;
         }
         public void ShowAbout() => NavView.SelectedItem = NavView.FooterMenuItems[0];
 
@@ -388,6 +404,21 @@ namespace AppGroup {
                             });
                             return (IntPtr)1;
                         }
+                        if (command == "__CLEAR_CACHE__") {
+                            IconCache.Clear();
+                            return (IntPtr)1;
+                        }
+                        if (command == "__IMPORT_BACKUP__") {
+                            DispatcherQueue.TryEnqueue(() => {
+                                ShowKeepingState();
+                                NativeMethods.SetForegroundWindow(_hwnd);
+                                this.AppWindow.IsShownInSwitchers = true;
+                                // Low: the window needs its XamlRoot before the progress dialog can show
+                                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                                    async () => await Backup.ImportBackupAsync());
+                            });
+                            return (IntPtr)1;
+                        }
                         const string showPage = "__SHOW_PAGE__|";
                         if (command != null && command.StartsWith(showPage)) {
                             string page = command.Substring(showPage.Length);
@@ -461,14 +492,15 @@ namespace AppGroup {
 
                 var updateInfo = await UpdateChecker.CheckForUpdatesAsync();
                 if (updateInfo.UpdateAvailable)
-                    await ShowUpdateDialogAsync(updateInfo);
+                    await ShowUpdateDialogAsync(updateInfo, this, () => this);
             }
             catch (Exception ex) {
                 Debug.WriteLine($"Error checking for updates on startup: {ex.Message}");
             }
         }
 
-        private async Task ShowUpdateDialogAsync(UpdateChecker.UpdateInfo updateInfo) {
+        // Static so a silent start can show the prompt without creating MainWindow; getWindow is only called if it is needed.
+        internal static async Task ShowUpdateDialogAsync(UpdateChecker.UpdateInfo updateInfo, MainWindow? owner, Func<MainWindow> getWindow) {
             try {
                 const string hero = @"
 <StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
@@ -501,7 +533,7 @@ namespace AppGroup {
 
                 // Visible window: ContentDialog. Hidden (--silent start): its own DialogWindow, so the prompt is not lost.
                 bool download = await DialogService.ShowAsync(
-                    this, Loc.T("DialogUpdateAvailableTitle"), content, Loc.T("DialogMaybeLater"), Loc.T("DialogUpdateNow"), card: false);
+                    owner, Loc.T("DialogUpdateAvailableTitle"), content, Loc.T("DialogMaybeLater"), Loc.T("DialogUpdateNow"), card: false);
 
                 if (download) {
                     if (!UpdateChecker.CanSelfUpdate || updateInfo.DownloadUrl.Length == 0) {
@@ -509,7 +541,7 @@ namespace AppGroup {
                     }
                     else {
                         _ = UpdateChecker.StartDownloadAsync(updateInfo);   // sets IsDownloading before About loads
-                        RevealPage("about");   // also brings the window up if the prompt came from a hidden start
+                        getWindow().RevealPage("about");   // also brings the window up if the prompt came from a hidden start
                     }
                 }
             }

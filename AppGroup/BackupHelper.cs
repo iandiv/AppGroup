@@ -8,8 +8,11 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Windows.Storage;
 using Windows.Storage.Pickers;
@@ -40,24 +43,7 @@ namespace AppGroup {
             var progress = CustomDialog.ShowProgress(_parentWindow.Content.XamlRoot, Loc.T("BackupExporting"));
 
             try {
-                string appDataPath = AppPaths.BaseDataPath;
-                string configPath = Path.Combine(appDataPath, "appgroups.json");
-                string groupsPath = Path.Combine(appDataPath, "Groups");
-
-                string tempZipPath = Path.Combine(Path.GetTempPath(), $"AppGroup_Backup_{Guid.NewGuid()}.zip");
-
-                using (var archive = ZipFile.Open(tempZipPath, ZipArchiveMode.Create)) {
-                    if (File.Exists(configPath)) {
-                        archive.CreateEntryFromFile(configPath, "appgroups.json");
-                    }
-
-                    if (Directory.Exists(groupsPath)) {
-                        AddDirectoryToZip(archive, groupsPath, "Groups");
-                    }
-                }
-
-                File.Copy(tempZipPath, backupFile.Path, true);
-                File.Delete(tempZipPath);
+                WriteBackup(backupFile.Path);
 
                 progress.Hide();
 
@@ -69,6 +55,31 @@ namespace AppGroup {
                 await ShowMessageDialogAsync(Loc.T("BackupExportFailedTitle"), Loc.T("BackupErrorOccurred", ex.Message));
                 Debug.WriteLine($"Backup export error: {ex}");
             }
+        }
+
+        public static void WriteBackup(string destination) {
+            string appDataPath = AppPaths.BaseDataPath;
+            string configPath = Path.Combine(appDataPath, "appgroups.json");
+
+            string tempZipPath = Path.Combine(Path.GetTempPath(), $"AppGroup_Backup_{Guid.NewGuid()}.zip");
+
+            using (var archive = ZipFile.Open(tempZipPath, ZipArchiveMode.Create)) {
+                if (File.Exists(configPath)) {
+                    archive.CreateEntryFromFile(configPath, "appgroups.json");
+                }
+
+                // Items in a group can point into any of these, so they all travel with the config.
+                foreach (string folder in BackupFolders) {
+                    string folderPath = Path.Combine(appDataPath, folder);
+                    if (Directory.Exists(folderPath))
+                        AddDirectoryToZip(archive, folderPath, folder);
+                }
+
+                AddCustomIconsToZip(archive, configPath);
+            }
+
+            File.Copy(tempZipPath, destination, true);
+            File.Delete(tempZipPath);
         }
 
         public async Task ImportBackupAsync() {
@@ -272,6 +283,9 @@ namespace AppGroup {
                                 return;
                             }
 
+                            var archiveEntries = archive.Entries.Select(e => e.FullName)
+                                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
                             foreach (var groupKey in config.Keys) {
                                 var group = config[groupKey];
 
@@ -280,8 +294,11 @@ namespace AppGroup {
                                     continue;
                                 }
 
+                                // Point paths saved by another install at this one before checking them.
+                                RebasePaths(group, archiveEntries, config.Values);
+
                                 var pathsToRemove = group.path
-                                    .Where(path => path.Key != null && !File.Exists(path.Key) && !Directory.Exists(path.Key))
+                                    .Where(path => path.Key != null && !IsAvailable(path.Key, archiveEntries, config.Values))
                                     .Select(path => path.Key)
                                     .ToList();
 
@@ -377,14 +394,15 @@ namespace AppGroup {
                             if (string.IsNullOrEmpty(entry.Name))
                                 continue;
 
-                            if (entry.Name.EndsWith(".lnk"))
-                                continue;
-
                             string destinationPath;
                             if (entry.FullName == "appgroups.json") {
                                 destinationPath = configPath;
                             }
                             else if (entry.FullName.StartsWith("Groups/")) {
+                                // Group shortcuts are recreated below so they target this install.
+                                if (entry.Name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                                    continue;
+
                                 string[] segments = entry.FullName.Split('/');
                                 string entryGroupName = segments.Length > 1 ? segments[1] : null;
                                 if (selectedNames != null && entryGroupName != null && !selectedNames.Contains(entryGroupName))
@@ -393,6 +411,14 @@ namespace AppGroup {
                                 destinationPath = Path.Combine(appDataPath, entry.FullName);
 
                                 Directory.CreateDirectory(Path.GetDirectoryName(destinationPath));
+                            }
+                            else if (entry.FullName.StartsWith("StartAppShortcuts/") || entry.FullName.StartsWith("Places/")
+                                     || entry.FullName.StartsWith("CustomIcons/")) {
+                                destinationPath = Path.GetFullPath(Path.Combine(appDataPath, entry.FullName));
+
+                                // Never write outside the data folder, or over a file an existing group may use.
+                                if (!IsInside(destinationPath, appDataPath) || File.Exists(destinationPath))
+                                    continue;
                             }
                             else if (entry.FullName.StartsWith("Icons/")) {
                                 destinationPath = Path.Combine(iconsPath, Path.GetFileName(entry.FullName));
@@ -531,6 +557,89 @@ namespace AppGroup {
             }
         }
 
+        private static readonly string[] BackupFolders = { "Groups", "StartAppShortcuts", "Places", "Icons", "CustomIcons" };
+        private static readonly string[] IconExtensions = { ".png", ".jpg", ".jpeg", ".ico", ".bmp", ".gif", ".svg", ".webp" };
+
+        // A path inside an AppGroup data folder: "...\config\<folder>\..." (portable) or "...\AppGroup\<folder>\...".
+        private static readonly Regex DataPathPattern = new(
+            @"\\(?:config|AppGroup)\\((?:Groups|StartAppShortcuts|Places|Icons|CustomIcons)\\.+)$", RegexOptions.IgnoreCase);
+
+        // True when the path exists now, or will exist once the import has finished.
+        private static bool IsAvailable(string path, HashSet<string> archiveEntries, IEnumerable<GroupConfig> groups) {
+            if (File.Exists(path) || Directory.Exists(path)) return true;
+
+            string root = AppPaths.BaseDataPath + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return false;
+            string relative = path.Substring(root.Length).Replace('\\', '/');
+
+            // A group inside a group: its shortcut is recreated after extraction.
+            if (relative.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase))
+                return groups.Any(g => !string.IsNullOrEmpty(g.groupIcon)
+                    && relative.Equals($"Groups/{g.groupName}/{g.groupName}.lnk", StringComparison.OrdinalIgnoreCase));
+
+            return archiveEntries.Contains(relative);
+        }
+
+        private static string Rebase(string path, HashSet<string> archiveEntries, IEnumerable<GroupConfig> groups) {
+            var match = DataPathPattern.Match(path);
+            if (!match.Success) return path;
+            string local = Path.Combine(AppPaths.BaseDataPath, match.Groups[1].Value);
+            return IsAvailable(local, archiveEntries, groups) ? local : path;
+        }
+
+        private static void RebasePaths(GroupConfig group, HashSet<string> archiveEntries, IEnumerable<GroupConfig> groups) {
+            var rebased = new Dictionary<string, PathConfig>();
+            foreach (var item in group.path) {
+                var extra = item.Value?.ExtraFields;
+                if (extra != null && extra.TryGetValue("icon", out var icon) && icon.ValueKind == JsonValueKind.String) {
+                    string iconPath = icon.GetString();
+                    if (!string.IsNullOrEmpty(iconPath)) {
+                        string local = Rebase(iconPath, archiveEntries, groups);
+                        // An icon picked from elsewhere on the old PC travels as CustomIcons/<hash>.
+                        string packed = CustomIconEntry(iconPath);
+                        if (!File.Exists(local) && archiveEntries.Contains(packed))
+                            local = Path.Combine(AppPaths.BaseDataPath, "CustomIcons", Path.GetFileName(packed));
+                        extra["icon"] = System.Text.Json.JsonSerializer.SerializeToElement(local);
+                    }
+                }
+                rebased.TryAdd(Rebase(item.Key, archiveEntries, groups), item.Value);
+            }
+            group.path = rebased;
+        }
+
+        private static bool IsInside(string path, string folder) =>
+            path.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+        private static string CustomIconEntry(string iconPath) {
+            var hash = SHA1.HashData(Encoding.UTF8.GetBytes(iconPath.ToUpperInvariant()));
+            return $"CustomIcons/{Convert.ToHexString(hash)}{Path.GetExtension(iconPath).ToLowerInvariant()}";
+        }
+
+        // Item icons stored outside the folders above, such as a picture picked from Downloads.
+        private static void AddCustomIconsToZip(ZipArchive archive, string configPath) {
+            if (!File.Exists(configPath)) return;
+
+            var config = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, GroupConfig>>(
+                File.ReadAllText(configPath), new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (config == null) return;
+
+            var added = new HashSet<string>();
+            foreach (var item in config.Values.Where(g => g.path != null).SelectMany(g => g.path.Values)) {
+                if (item?.ExtraFields == null || !item.ExtraFields.TryGetValue("icon", out var icon)
+                    || icon.ValueKind != JsonValueKind.String) continue;
+
+                string iconPath = icon.GetString();
+                if (string.IsNullOrEmpty(iconPath) || !File.Exists(iconPath)
+                    || !IconExtensions.Contains(Path.GetExtension(iconPath), StringComparer.OrdinalIgnoreCase)
+                    || BackupFolders.Any(f => IsInside(Path.GetFullPath(iconPath), Path.Combine(AppPaths.BaseDataPath, f))))
+                    continue;
+
+                string name = CustomIconEntry(iconPath);
+                if (added.Add(name))
+                    archive.CreateEntryFromFile(iconPath, name);
+            }
+        }
+
         // ---- everything below is unchanged from your original ----
 
         private async Task StopBackgroundProcessesAsync() {
@@ -611,7 +720,7 @@ namespace AppGroup {
             }
         }
 
-        private void AddDirectoryToZip(ZipArchive archive, string sourceDirectoryPath, string entryPrefix) {
+        private static void AddDirectoryToZip(ZipArchive archive, string sourceDirectoryPath, string entryPrefix) {
             string[] files = Directory.GetFiles(sourceDirectoryPath, "*", SearchOption.AllDirectories);
 
             foreach (string filePath in files) {

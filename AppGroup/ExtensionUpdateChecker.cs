@@ -66,6 +66,32 @@ internal static class ExtensionUpdateChecker {
             ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0), Math.Max(v.Revision, 0))
             : null;
 
+    public static bool IsOlder(string? a, string? b) => Parse(a) is { } x && Parse(b) is { } y && x < y;
+    public static bool IsSame(string? a, string? b) => Parse(a) is { } x && x == Parse(b);
+
+    /// <summary>Every published version of this extension, newest first. Empty when none or when the list can't be read.</summary>
+    public static async Task<IReadOnlyList<(string Version, string AssetUrl)>> ListVersionsAsync(ExtensionEntry e) {
+        var found = new List<(string Version, string AssetUrl)>();
+        string pattern = $@"^agx-{Regex.Escape(e.Id)}-v(?<v>\d+(\.\d+){{1,3}})";
+        try {
+#if DEBUG
+            // Same local test folder as CheckAsync.
+            if (Environment.GetEnvironmentVariable("AGX_UPDATE_DIR") is { Length: > 0 } dir && Directory.Exists(dir)) {
+                foreach (var f in Directory.GetFiles(dir, "*.agx"))
+                    if (Regex.Match(Path.GetFileName(f), pattern + @"\.agx$", RegexOptions.IgnoreCase) is { Success: true } m)
+                        found.Add((m.Groups["v"].Value, f));
+            }
+            else
+#endif
+            if (e.Repo.Length > 0)
+                foreach (var r in await ReleasesAsync(e.Repo))
+                    if (r.AssetUrl != null && Regex.Match(r.Tag, pattern + "$", RegexOptions.IgnoreCase) is { Success: true } m)
+                        found.Add((m.Groups["v"].Value, r.AssetUrl));
+        }
+        catch (Exception ex) { Debug.WriteLine($"Versions {e.Id}: {ex.Message}"); }
+        return found.OrderByDescending(x => Parse(x.Version)).ToList();
+    }
+
     // ───────────── what is available ─────────────
 
     // An entry drops out by itself once the installed version catches up (installed by hand, updated, or uninstalled).
@@ -167,7 +193,8 @@ internal static class ExtensionUpdateChecker {
 
     // First non-empty line of the release notes, without markdown markers, cut to a card-sized length.
     private static string? FirstLine(string? body) {
-        foreach (var raw in (body ?? "").Split('\n')) {
+        string text = Regex.Replace(body ?? "", "<!--.*?(-->|$)", "", RegexOptions.Singleline);   // hidden markers such as <!--agxrelease-->
+        foreach (var raw in text.Split('\n')) {
             var line = raw.Trim().TrimStart('#', '-', '*', '>', ' ').Trim();
             if (line.Length == 0) continue;
             return line.Length > 140 ? line[..140].TrimEnd() + "…" : line;

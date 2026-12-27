@@ -87,9 +87,7 @@ namespace AppGroup {
                     cacheKey = "url_" + Convert.ToHexString(
                         sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(url)))[..16].ToLowerInvariant();
                 }
-                string outputDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "AppGroup", "Icons");
+                string outputDir = Path.Combine(AppPaths.BaseDataPath, "Icons");
                 Directory.CreateDirectory(outputDir);
                 string cachedPngPath = Path.Combine(outputDir, $"{cacheKey}.png");
 
@@ -1335,9 +1333,7 @@ namespace AppGroup {
                 }
 
                 // Now copy the generated icon to the proper location for the group
-                string localAppDataPath = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                string appDataPath = Path.Combine(localAppDataPath, "AppGroup");
-                string groupsFolder = Path.Combine(appDataPath, "Groups");
+                string groupsFolder = Path.Combine(AppPaths.BaseDataPath, "Groups");
                 string groupFolder = Path.Combine(groupsFolder, groupName);
                 string uniqueFolderName = groupName;
                 string uniqueFolderPath = Path.Combine(groupFolder, uniqueFolderName);
@@ -1646,6 +1642,8 @@ namespace AppGroup {
                         bitmap.Save(outputPath, System.Drawing.Imaging.ImageFormat.Png);
                     }
                 }
+
+                if (iconPreviewImage == null) return outputPath;   // command line: there is no preview to update
 
                 StorageFile iconFile = await StorageFile.GetFileFromPathAsync(outputPath);
                 BitmapImage gridIcon = new BitmapImage();

@@ -341,7 +341,50 @@
                     </Grid>
                 </Border>
 
-
+                <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,30,0,0">
+                    <Expander.Header>
+                        <TextBlock loc:Loc.Uid="SettingsAdvancedHeader" FontWeight="SemiBold"/>
+                    </Expander.Header>
+                    <StackPanel Spacing="16">
+                        <Grid ColumnSpacing="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock loc:Loc.Uid="SettingsClearCache" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsClearCacheDesc" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" loc:Loc.Uid="SettingsClearCacheButton" MinWidth="100" VerticalAlignment="Center" Click="ClearIconCache_Click"/>
+                        </Grid>
+                        <Grid ColumnSpacing="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock loc:Loc.Uid="SettingsJumpLists" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsJumpListsDesc" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" loc:Loc.Uid="SettingsJumpListsButton" MinWidth="100" VerticalAlignment="Center" Click="RebuildJumpLists_Click"/>
+                        </Grid>
+                        <Grid ColumnSpacing="20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock loc:Loc.Uid="SettingsDataFolder" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
+                                <TextBlock loc:Loc.Uid="SettingsDataFolderDesc" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" loc:Loc.Uid="SettingsDataFolderButton" MinWidth="100" VerticalAlignment="Center" Click="OpenDataFolder_Click"/>
+                        </Grid>
+                        <InfoBar x:Name="AdvancedInfoBar" Severity="Success" IsOpen="False"/>
+                    </StackPanel>
+                </Expander>
 
             </StackPanel>
         </ScrollViewer>

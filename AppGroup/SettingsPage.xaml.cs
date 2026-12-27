@@ -318,6 +318,31 @@ namespace AppGroup {
             }
         }
 
+        private void ClearIconCache_Click(object sender, RoutedEventArgs e) =>
+            RunAdvanced(IconCache.Clear, "SettingsClearCacheDone");
+
+        private void RebuildJumpLists_Click(object sender, RoutedEventArgs e) =>
+            RunAdvanced(Program.RebuildJumpLists, "SettingsJumpListsDone");
+
+        private void OpenDataFolder_Click(object sender, RoutedEventArgs e) =>
+            RunAdvanced(() => Process.Start(new ProcessStartInfo(AppPaths.BaseDataPath) { UseShellExecute = true }), null);
+
+        private void RunAdvanced(Action action, string doneKey) {
+            AdvancedInfoBar.IsOpen = false;
+            try {
+                action();
+                if (doneKey == null) return;
+                AdvancedInfoBar.Severity = InfoBarSeverity.Success;
+                AdvancedInfoBar.Title = Loc.T(doneKey);
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"Advanced action failed: {ex.Message}");
+                AdvancedInfoBar.Severity = InfoBarSeverity.Error;
+                AdvancedInfoBar.Title = ex.Message;
+            }
+            AdvancedInfoBar.IsOpen = true;
+        }
+
         private void ApplySystemTraySettings() {
             try {
                 if (_settings.ShowSystemTrayIcon) {

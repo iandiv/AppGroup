@@ -19,7 +19,7 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
                             <Grid x:Name="RootGrid" Background="{TemplateBinding Background}" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}" CornerRadius="{TemplateBinding CornerRadius}">
-                                <ContentPresenter x:Name="ContentPresenter" Padding="{TemplateBinding Padding}"  Content="{TemplateBinding Content}"/>
+                                <ContentPresenter x:Name="ContentPresenter" Padding="{TemplateBinding Padding}"  Content="{TemplateBinding Content}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"/>
                                 <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="CommonStates">
                                         <VisualState x:Name="Normal"/>
@@ -44,13 +44,13 @@
                 <!-- Light Theme -->
 
                 <ResourceDictionary x:Key="Light">
-                  <BitmapImage x:Key="GitHubIcon" UriSource="ms-appx:///Assets/github_dark.png"/>
+                    <BitmapImage x:Key="GitHubIcon" UriSource="ms-appx:///Assets/github_dark.png"/>
                     <BitmapImage x:Key="CoffeeIcon" UriSource="ms-appx:///Assets/coffee_dark.png"/>
                 </ResourceDictionary>
 
                 <!-- Dark Theme -->
                 <ResourceDictionary x:Key="Dark">
-                     <BitmapImage x:Key="GitHubIcon" UriSource="ms-appx:///Assets/github_light.png"/>
+                    <BitmapImage x:Key="GitHubIcon" UriSource="ms-appx:///Assets/github_light.png"/>
                     <BitmapImage x:Key="CoffeeIcon" UriSource="ms-appx:///Assets/coffee_light.png"/>
 
                 </ResourceDictionary>

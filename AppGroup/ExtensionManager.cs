@@ -1188,8 +1188,11 @@ internal static class ExtensionManager {
                 // Release builds keep the rule below: only a newer shipped version replaces the installed one, and an uninstalled extension stays removed.
 #else
                 if (!fresh) {
+                    // The marker holds the last shipped version seen, so a version the user downgraded to is not replaced again.
+                    string seen = File.Exists(marker) ? File.ReadAllText(marker) : "";
                     Directory.CreateDirectory(SeededDir);   // already installed (maybe updated from GitHub): uninstalling it must not bring the shipped copy back
-                    File.WriteAllBytes(marker, Array.Empty<byte>());
+                    File.WriteAllText(marker, pkg.Version);
+                    if (seen == pkg.Version) continue;
                     string? cur = JsonNode.Parse(File.ReadAllText(installedMf!))?["version"]?.GetValue<string>();
                     if (!(Version.TryParse(pkg.Version, out var vs) && (!Version.TryParse(cur, out var vc) || vs > vc))) continue;   // not newer
                 }
@@ -1199,7 +1202,7 @@ internal static class ExtensionManager {
                 var r = InstallCore(tmp, null);
                 if (!r.Success) { Debug.WriteLine($"Seed {id}: {r.Message}"); continue; }
                 Directory.CreateDirectory(SeededDir);
-                File.WriteAllBytes(marker, Array.Empty<byte>());
+                File.WriteAllText(marker, pkg.Version);
 
                 string settings = Path.Combine(target, "settings.json");
                 if (fresh && !File.Exists(settings) && _disabledByDefault.Contains(id, StringComparer.OrdinalIgnoreCase))

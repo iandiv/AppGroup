@@ -77,7 +77,8 @@ namespace AppGroup {
                 ? Loc.T("ExtAuthorTipSite", uri.Host)
                 : Loc.T("ExtAuthorTip"));
 
-            BuildVersionLink();
+            BuildVersionMenu();
+            _ = LoadVersionsAsync();
             DescText.Text = _ext.Description;
             DescText.Visibility = string.IsNullOrEmpty(_ext.Description) ? Visibility.Collapsed : Visibility.Visible;
 
@@ -86,28 +87,63 @@ namespace AppGroup {
             BuildUpdate();
         }
 
-        // "v1.0.1" links to its release page: https://github.com/<repo>/releases/tag/agx-<id>-v<version>
-        // <repo> is the manifest "repo" (the host default when the manifest has none).
-        private void BuildVersionLink() {
+        // Published versions of this extension, newest first. Empty until loaded, or when GitHub can't be reached.
+        private IReadOnlyList<(string Version, string AssetUrl)> _versions = Array.Empty<(string, string)>();
+
+        private async Task LoadVersionsAsync() {
+            var ext = _ext;
+            var versions = await ExtensionUpdateChecker.ListVersionsAsync(ext);
+            if (ext != _ext) return;   // reloaded meanwhile: the newer call fills the menu
+            _versions = versions;
+            BuildVersionMenu();
+            BuildBadges();
+        }
+
+        private bool IsLatestInstalled =>
+            _versions.Count > 0 && !ExtensionUpdateChecker.IsOlder(_ext.Version, _versions[0].Version);
+
+        // The button shows the installed version; the menu lists the published ones and links to the installed release.
+        private void BuildVersionMenu() {
             string version = (_ext.Version ?? "").TrimStart('v', 'V');
             if (version.Length == 0) {
-                VersionLink.Visibility = Visibility.Collapsed;
+                VersionButton.Visibility = Visibility.Collapsed;
                 return;
             }
-            VersionLink.Visibility = Visibility.Visible;
-            VersionLink.Content = $"v{version}";
+            VersionButton.Visibility = Visibility.Visible;
+            VersionButton.Content = $"v{version}";
 
-            string tag = $"agx-{Uri.EscapeDataString(_ext.Id)}-v{Uri.EscapeDataString(version)}";
-            if (Uri.TryCreate($"https://github.com/{_ext.Repo}/releases/tag/{tag}", UriKind.Absolute, out var url)) {
-                VersionLink.NavigateUri = url;
-                ToolTipService.SetToolTip(VersionLink, Loc.T("ExtViewRelease"));   // no underline or color change: the tooltip is the hint
+            VersionMenu.Items.Clear();
+            for (int i = 0; i < _versions.Count; i++) {
+                var (v, url) = _versions[i];
+                bool installed = ExtensionUpdateChecker.IsSame(v, version);
+                var item = new RadioMenuFlyoutItem {
+                    Text = i == 0 ? $"v{v} ({Loc.T("ExtLatest")})" : $"v{v}",
+                    GroupName = "ExtVersion",
+                    IsChecked = installed
+                };
+                if (!installed)
+                    item.Click += async (_, _) => await UpdateAsync(new ExtUpdate(_ext.Id, _ext.Name, _ext.Version, v, url));
+                VersionMenu.Items.Add(item);
             }
-            else VersionLink.NavigateUri = null;
+
+            // https://github.com/<repo>/releases/tag/agx-<id>-v<version>
+            string tag = $"agx-{Uri.EscapeDataString(_ext.Id)}-v{Uri.EscapeDataString(version)}";
+            if (Uri.TryCreate($"https://github.com/{_ext.Repo}/releases/tag/{tag}", UriKind.Absolute, out var link)) {
+                if (VersionMenu.Items.Count > 0) VersionMenu.Items.Add(new MenuFlyoutSeparator());
+                var view = new MenuFlyoutItem { Text = Loc.T("ExtViewRelease") };
+                view.Click += async (_, _) => await Windows.System.Launcher.LaunchUriAsync(link);
+                VersionMenu.Items.Add(view);
+            }
         }
 
         // Same badges as the card on the Extensions page.
         private void BuildBadges() {
             BadgesHost.Children.Clear();
+            if (IsLatestInstalled) {
+                var latest = ExtensionsPage.NewUpdateBadge(Loc.T("ExtLatest"));
+                latest.VerticalAlignment = VerticalAlignment.Center;
+                BadgesHost.Children.Add(latest);
+            }
             if (!_ext.Enabled && ExtensionManager.IsFaulted(_ext.Id))
                 BadgesHost.Children.Add(new TextBlock {
                     Text = Loc.T("ExtDisabledAfterErrors"),
@@ -131,21 +167,22 @@ namespace AppGroup {
             BadgesHost.Visibility = BadgesHost.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        // The Update button, or the progress bar while the package downloads. Hidden when there is no update.
+        // The Update button, or the progress bar while a package downloads. Hidden when there is neither.
         private void BuildUpdate() {
+            if (ExtensionsPage._downloads.TryGetValue(_ext.Id, out int percent)) {
+                UpdateHost.Visibility = Visibility.Visible;
+                UpdateHost.Content = ExtensionsPage.BuildDownloadProgress(_ext.Id, percent);
+                return;
+            }
             if (!ExtensionUpdateChecker.TryGet(_ext.Id, out var upd)) {
                 UpdateHost.Content = null;
                 UpdateHost.Visibility = Visibility.Collapsed;
                 return;
             }
             UpdateHost.Visibility = Visibility.Visible;
-            if (ExtensionsPage._downloads.TryGetValue(upd.Id, out int percent))
-                UpdateHost.Content = ExtensionsPage.BuildDownloadProgress(upd.Id, percent);
-            else {
-                var button = new Button { Content = Loc.T("ExtUpdate"), VerticalAlignment = VerticalAlignment.Center };
-                button.Click += async (_, _) => await UpdateAsync(upd);
-                UpdateHost.Content = button;
-            }
+            var button = new Button { Content = Loc.T("ExtUpdate"), VerticalAlignment = VerticalAlignment.Center };
+            button.Click += async (_, _) => await UpdateAsync(upd);
+            UpdateHost.Content = button;
         }
 
         private UIElement BuildIcon() {
@@ -177,6 +214,7 @@ namespace AppGroup {
 
         private bool _busy;
 
+        // Used by the Update button and the version menu (u.Latest is then the chosen version, possibly older).
         // Same flow as the Update button on the Extensions page. The download state is that page's static one,
         // so the progress also shows there if you go back while it downloads.
         private async Task UpdateAsync(ExtUpdate u) {
@@ -214,8 +252,10 @@ namespace AppGroup {
                 ExtensionsPage._bars.Remove(u.Id);
                 _busy = false;
                 try { if (path != null && File.Exists(path)) File.Delete(path); } catch { }
+                BuildVersionMenu();   // puts the check mark back on the installed version after a cancel or failure
             }
             Reload();
+            _ = ExtensionUpdateChecker.CheckOneAsync(_ext.Id);   // after a downgrade, offer the update again
         }
 
         // After an install the manager holds a new entry (new version, changelog, settings): redraw everything from it.

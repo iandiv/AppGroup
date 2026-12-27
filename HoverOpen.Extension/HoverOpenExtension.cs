@@ -97,7 +97,7 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
             try
             {
                 // Fast part (every 15 ms): a right click cancels the current hover at once.
-                if ((PInvoke.GetAsyncKeyState(0x02) & 0x8001) != 0)
+                if ((PInvoke.GetAsyncKeyState(SecondaryButton) & 0x8001) != 0)
                 {
                     rightSeen = true;
                     if (hovered != null) fired = true;
@@ -143,7 +143,7 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
                 }
 
                 // A real click on the icon (manual open) counts as this hover being handled
-                if (path != null && PInvoke.GetAsyncKeyState(0x01) < 0) fired = true;
+                if (path != null && PInvoke.GetAsyncKeyState(PrimaryButton) < 0) fired = true;
 
                 // A right click (jump list / context menu) cancels the hover until the cursor leaves the icon
                 if (path != null && rightSeen) fired = true;
@@ -156,11 +156,11 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
                     if (!isTray && (pinButton == null || button == null || !uia.CompareElements(pinButton, button)
                         || !CanClickPin(uia, pinButton, name, path, since + dwell, ct))) continue;
                     // Last check right before clicking: a right click in the last moments still cancels it.
-                    if ((PInvoke.GetAsyncKeyState(0x02) & 0x8001) != 0) continue;
+                    if ((PInvoke.GetAsyncKeyState(SecondaryButton) & 0x8001) != 0) continue;
                     // Real click, not a launch: AppGroup positions its popup from the click.
-                    // Skip if the user already holds the button (dragging an icon, selecting...).
-                    int left = PInvoke.GetAsyncKeyState(0x01);
-                    if (left >= 0 && (isTray || (left & 1) == 0)) ClickAtCursor();
+                    // Skip if the user already holds the primary button (dragging an icon, selecting...).
+                    int primary = PInvoke.GetAsyncKeyState(PrimaryButton);
+                    if (primary >= 0 && (isTray || (primary & 1) == 0)) ClickAtCursor();
                 }
             }
             catch (Exception ex)
@@ -182,8 +182,8 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
         // A fast scan must never shorten the configured delay.
         while (Environment.TickCount64 < deadline)
         {
-            if (ct.WaitHandle.WaitOne(PollMs) || (PInvoke.GetAsyncKeyState(0x02) & 0x8001) != 0
-                || (PInvoke.GetAsyncKeyState(0x01) & 0x8001) != 0) return false;
+            if (ct.WaitHandle.WaitOne(PollMs) || (PInvoke.GetAsyncKeyState(SecondaryButton) & 0x8001) != 0
+                || (PInvoke.GetAsyncKeyState(PrimaryButton) & 0x8001) != 0) return false;
         }
 
         // The real click goes to the cursor, so re-check the exact button after the scan.
@@ -193,13 +193,20 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
             && PInvoke.GetCursorPos(out var final) && final == pt && !ct.IsCancellationRequested;
     }
 
-    // Left click at the current cursor position (no ABSOLUTE flag: the cursor is already on the icon).
+    // GetAsyncKeyState and SendInput both work on physical buttons, so follow the "swap primary and
+    // secondary buttons" setting ourselves. Read on each use: it can change while we are running.
+    private static bool ButtonsSwapped => PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_SWAPBUTTON) != 0;
+    private static int PrimaryButton => ButtonsSwapped ? 0x02 : 0x01;     // VK_RBUTTON : VK_LBUTTON
+    private static int SecondaryButton => ButtonsSwapped ? 0x01 : 0x02;
+
+    // Primary click at the current cursor position (no ABSOLUTE flag: the cursor is already on the icon).
     private static void ClickAtCursor()
     {
+        bool swapped = ButtonsSwapped;
         var down = new INPUT { type = INPUT_TYPE.INPUT_MOUSE };
-        down.Anonymous.mi.dwFlags = MOUSE_EVENT_FLAGS.MOUSEEVENTF_LEFTDOWN;
+        down.Anonymous.mi.dwFlags = swapped ? MOUSE_EVENT_FLAGS.MOUSEEVENTF_RIGHTDOWN : MOUSE_EVENT_FLAGS.MOUSEEVENTF_LEFTDOWN;
         var up = down;
-        up.Anonymous.mi.dwFlags = MOUSE_EVENT_FLAGS.MOUSEEVENTF_LEFTUP;
+        up.Anonymous.mi.dwFlags = swapped ? MOUSE_EVENT_FLAGS.MOUSEEVENTF_RIGHTUP : MOUSE_EVENT_FLAGS.MOUSEEVENTF_LEFTUP;
         PInvoke.SendInput(new[] { down, up }, Marshal.SizeOf<INPUT>());
     }
 

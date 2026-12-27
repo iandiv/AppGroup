@@ -1,4 +1,5 @@
-﻿using Microsoft.UI.Windowing;
+﻿using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using System;
 using System.Diagnostics;
@@ -17,6 +18,7 @@ namespace AppGroup {
     public partial class App : Application {
         private MainWindow? m_window;
         private PopupWindow? popupWindow;
+        private DispatcherTimer? _feedTimer;   // polls the update feed (UpdateFeed.cs)
 
         private nint hWnd;
         private bool useFileMode = false;
@@ -63,12 +65,13 @@ namespace AppGroup {
                         Environment.Exit(0);
                         return;
                     }
-                    CreateAllWindows();
+                    CreateAllWindows(withMainWindow: false);
                     _ = Task.Run(() => JsonConfigHelper.CleanupStartAppShortcuts());
                     InitializeSystemTray();
                     await ApplySavedThemeAsync();
                     ExtensionManager.Startup();
                     StartPopupPreload();
+                    _ = CheckForUpdatesSilentlyAsync();
                     _ = ShowAbnormalStopNoticeAsync();   // the main window stays hidden, so tell the user in a window of its own
                     return;
                 }
@@ -104,7 +107,17 @@ namespace AppGroup {
                 }
                 else {
                     HidePopupWindow();
-                    ShowMainWindow();
+                    var settings = await SettingsHelper.LoadSettingsAsync();
+                    if (settings.SetupCompleted) ShowMainWindow();
+                    else {
+                        // The main window stays hidden until setup is finished, skipped or closed.
+                        var setup = new SetupWindow(settings, async () => {
+                            await Task.Delay(300);   // let the main window load before its picker and dialogs
+                            await EnsureMainWindow().Backup.ImportBackupAsync();
+                        });
+                        setup.Closed += (_, _) => ShowMainWindow();
+                        setup.Activate();
+                    }
                     StartPopupPreload();
                 }
             }
@@ -301,7 +314,7 @@ namespace AppGroup {
                 DialogService.ReleaseUrgent();
             }
         }
-        private void CreateAllWindows() {
+        private void CreateAllWindows(bool withMainWindow = true) {
             try {
 
                 ExtensionManager.CleanupPending();
@@ -309,39 +322,20 @@ namespace AppGroup {
                 ExtensionManager.Prepare();
 
 
-                // Create MainWindow
-                m_window = new MainWindow();
-                m_window.InitializeComponent();
+                // Set here because a silent start has no MainWindow yet to do it.
+                NativeMethods.SetCurrentProcessExplicitAppUserModelID("AppGroup.Main");
 
-                // Create PopupWindow (hidden)
-                int screenHeight = (int)(DisplayArea.Primary.WorkArea.Height) * 2;
-                int screenWidth = (int)(DisplayArea.Primary.WorkArea.Width) * 2;
+                if (withMainWindow) EnsureMainWindow();
+                else PrepareWithoutMainWindow();
 
+                _feedTimer = new DispatcherTimer { Interval = UpdateFeed.Interval };
+                _feedTimer.Tick += (_, _) => _ = UpdateFeed.PollAsync();
+                _feedTimer.Start();
+
+                // Create PopupWindow (hidden); its constructor sizes it
                 popupWindow = new PopupWindow("Popup Window");
-                popupWindow.AppWindow.Resize(new SizeInt32(screenWidth, screenHeight));
 
                 popupWindow.InitializeComponent();
-                _ = Task.Run(async () => {
-                    await Task.Delay(300); // let app finish startup first
-                    try {
-                        string lastOpenPath = Path.Combine(
-                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                            "AppGroup", "lastOpen");
-                        string lastGroup = File.Exists(lastOpenPath)
-                            ? File.ReadAllText(lastOpenPath).Trim() : "";
-
-                        if (!string.IsNullOrEmpty(lastGroup)) {
-                            popupWindow.DispatcherQueue.TryEnqueue(async () => {
-                                popupWindow._groupFilter = lastGroup;  // make _groupFilter internal
-                                await popupWindow.PreloadLastGroupAsync();
-                            });
-                        }
-                    }
-                    catch (Exception ex) {
-                        Debug.WriteLine($"Preload error: {ex.Message}");
-                    }
-                });
-
                 NativeMethods.PositionWindowOffScreen(popupWindow.GetWindowHandle());
 
 
@@ -353,6 +347,109 @@ namespace AppGroup {
             catch (Exception ex) {
                 System.Diagnostics.Debug.WriteLine($"Failed to create windows: {ex.Message}");
                 throw;
+            }
+        }
+
+        private MainWindow EnsureMainWindow() {
+            if (m_window != null) return m_window;
+            var window = new MainWindow();
+            m_window = window;
+            DestroyStandIn();   // only one window may be titled "App Group"
+            ApplyThemeToWindow(window, CurrentTheme);
+            return window;
+        }
+
+        // ── Silent start: MainWindow is created on first use ──────────────────
+        // Other launches, the edit helper and the tray find the app by a window titled "App Group".
+        // Until MainWindow exists, a plain hidden window with that title receives their messages.
+        private IntPtr _standIn;
+        private NativeMethods.WndProcDelegate? _standInProc;   // field keeps the delegate alive
+        private DispatcherQueue? _ui;
+
+        private void PrepareWithoutMainWindow() {
+            _ui = DispatcherQueue.GetForCurrentThread();
+            MainWindow.StartupUpdateCheckHandled = true;
+
+            // MainWindow used to create the config file
+            string config = JsonConfigHelper.GetDefaultConfigPath();
+            if (!File.Exists(config)) File.WriteAllText(config, "{}");
+
+            const string className = "AppGroupMainStandIn";
+            _standInProc = StandInProc;
+            var wc = new NativeMethods.WNDCLASSEX {
+                cbSize = (uint)Marshal.SizeOf<NativeMethods.WNDCLASSEX>(),
+                lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_standInProc),
+                hInstance = NativeMethods.GetModuleHandle(null),
+                lpszClassName = className
+            };
+            NativeMethods.RegisterClassEx(ref wc);
+            _standIn = NativeMethods.CreateWindowEx(0, className, "App Group", 0, 0, 0, 0, 0,
+                IntPtr.Zero, IntPtr.Zero, wc.hInstance, IntPtr.Zero);
+            if (_standIn == IntPtr.Zero) {
+                EnsureMainWindow();   // fall back to the old behavior
+                return;
+            }
+
+            // An extension's "settings" button. Once MainWindow exists it handles this itself.
+            ExtensionManager.ActionRequested += (id, action, a, b) => {
+                if (action != "settings") return;
+                _ui.TryEnqueue(() => {
+                    if (m_window == null) EnsureMainWindow().ShowExtensionSettings(id);
+                });
+            };
+        }
+
+        private IntPtr StandInProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam) {
+            const uint WM_ENDSESSION = 0x0016;
+            try {
+                if (msg == WM_ENDSESSION && wParam != IntPtr.Zero) ExtensionManager.Shutdown();
+                if (msg == 0x0010 /* WM_CLOSE */) return IntPtr.Zero;   // ignored, as MainWindow only ever hides
+                if (msg == NativeMethods.WM_COPYDATA) {
+                    var cds = Marshal.PtrToStructure<NativeMethods.COPYDATASTRUCT>(lParam);
+                    if (cds.dwData == (IntPtr)100) {
+                        string? command = Marshal.PtrToStringUni(cds.lpData);
+                        if (command != null) {
+                            // A window can't be created while the sender is blocked in SendMessage: do it afterwards.
+                            _ui?.TryEnqueue(() => {
+                                try {
+                                    IntPtr main = WindowNative.GetWindowHandle(EnsureMainWindow());
+                                    NativeMethods.SendString(main, command);
+                                }
+                                catch (Exception ex) { Debug.WriteLine($"Failed to open main window: {ex.Message}"); }
+                            });
+                            return (IntPtr)1;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) { Debug.WriteLine($"Stand-in window error: {ex.Message}"); }
+            return DefWindowProcW(hWnd, msg, wParam, lParam);
+        }
+
+        // Unicode version: the ANSI one would cut the window title to its first letter.
+        [DllImport("user32.dll")]
+        private static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        private void DestroyStandIn() {
+            if (_standIn == IntPtr.Zero) return;
+            NativeMethods.DestroyWindow(_standIn);
+            _standIn = IntPtr.Zero;
+        }
+
+        // Same check MainWindow runs on a normal start; the window is only created if the user starts a download.
+        private async Task CheckForUpdatesSilentlyAsync() {
+            try {
+                await Task.Delay(2000);
+                var settings = await SettingsHelper.LoadSettingsAsync();
+                if (!settings.CheckForUpdatesOnStartup) return;
+                _ = ExtensionUpdateChecker.CheckAllAsync();
+
+                var updateInfo = await UpdateChecker.CheckForUpdatesAsync();
+                if (updateInfo.UpdateAvailable)
+                    await MainWindow.ShowUpdateDialogAsync(updateInfo, m_window, EnsureMainWindow);
+            }
+            catch (Exception ex) {
+                Debug.WriteLine($"Error checking for updates on startup: {ex.Message}");
             }
         }
 

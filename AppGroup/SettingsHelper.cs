@@ -22,11 +22,19 @@ namespace AppGroup {
             public string PopupTheme { get; set; } = "WindowsMode";
             public bool PopupAccentBackground { get; set; } = true;
             public bool EnableLaunchAll { get; set; } = false;
+            public bool SetupCompleted { get; set; } = true;   // false only on a new install
             public string Language { get; set; } = "System"; // "System" (follow Windows) or a tag such as "es", "zh-CN"
         }
 
 
         private static AppSettings _currentSettings;
+        // Write time and size of settings.json when _currentSettings was read; other processes can change the file.
+        private static (DateTime Written, long Length) _loadedStamp;
+
+        private static (DateTime, long) GetFileStamp() {
+            var file = new FileInfo(SettingsPath);
+            return file.Exists ? (file.LastWriteTimeUtc, file.Length) : default;
+        }
 
         /// <summary>
         /// Reads only the saved language, without the startup-registry side effects of LoadSettingsAsync,
@@ -48,13 +56,18 @@ namespace AppGroup {
 
         public static async Task<AppSettings> LoadSettingsAsync() {
             try {
-                if (File.Exists(SettingsPath)) {
+                var stamp = GetFileStamp();
+                if (stamp == default) {   // no file yet
+                    // Someone who already has groups is not a new user, even without a settings file.
+                    string groups = Path.Combine(AppPaths.BaseDataPath, "appgroups.json");
+                    bool newInstall = !File.Exists(groups) || File.ReadAllText(groups).Trim() is "" or "{}";
+                    _currentSettings = new AppSettings { SetupCompleted = !newInstall };
+                    await SaveSettingsAsync(_currentSettings);
+                }
+                else if (_currentSettings == null || stamp != _loadedStamp) {
                     string jsonContent = await File.ReadAllTextAsync(SettingsPath);
                     _currentSettings = JsonSerializer.Deserialize<AppSettings>(jsonContent) ?? new AppSettings();
-                }
-                else {
-                    _currentSettings = new AppSettings();
-                    await SaveSettingsAsync(_currentSettings);
+                    _loadedStamp = stamp;
                 }
 
                 // Apply startup setting if this is the first time loading
@@ -63,6 +76,7 @@ namespace AppGroup {
             catch (Exception ex) {
                 System.Diagnostics.Debug.WriteLine($"Error loading settings: {ex.Message}");
                 _currentSettings = new AppSettings();
+                _loadedStamp = default;   // read the file again next time
                 // Even if loading failed, try to apply default startup setting
                 await EnsureStartupSettingIsApplied();
             }
@@ -156,10 +170,11 @@ namespace AppGroup {
                 await File.WriteAllTextAsync(SettingsPath, jsonContent);
 
                 _currentSettings = settings;
-
+                _loadedStamp = GetFileStamp();
             }
             catch (Exception ex) {
                 System.Diagnostics.Debug.WriteLine($"Error saving settings: {ex.Message}");
+                _loadedStamp = default;   // the cached object may not match the file
             }
         }
 

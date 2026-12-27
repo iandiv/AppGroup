@@ -52,7 +52,7 @@ $pins.Add('Hub.lnk', 'Other.exe', '', @('Test'))
 Assert-Match $pins 'Test Hub pinned' $null
 Assert-Match $pins 'Test angeheftet' 'group.lnk'
 $pins.Add('Test 2.lnk', 'APPGROUP.EXE', 'Test 2', @('Test', 'Test 2'))
-Assert-Match $pins 'Test 2 pinned' $null
+Assert-Match $pins 'Test 2 pinned' 'Test 2.lnk'   # the longer group name wins
 Assert-Match $pins 'Test pinned' 'group.lnk'
 $pins.Add('duplicate.lnk', 'AppGroup.exe', 'Test', @('Test'))
 Assert-Match $pins 'Test pinned' $null
@@ -119,4 +119,20 @@ $paint.Add('Paint Hub.lnk', 'Other.exe', '', @('Paint'))
 Assert-Scan $paint $a (,@($a)) $false
 Assert-Scan (New-TestPins 'Test') 'Test angeheftet' (,@('Test Hub', 'Test angeheftet')) $false
 Assert-Scan (New-TestPins 'Test') 'Test angeheftet' (,@('Test angeheftet')) $true
+# A group whose name is inside another group's name: each label belongs to the longest group that fits.
+foreach ($pair in @('test', 'group test'), @('Test', 'group test'), @('TEST', 'Group Test')) {
+    $short = $pair[0]; $long = $pair[1]
+    $pairs = New-TestPins $short
+    $pairs.Add('group test.lnk', 'AppGroup.exe', $long, @($short, $long))
+    Assert-Match $pairs "$short pinned" 'group.lnk'
+    Assert-Match $pairs "$long pinned" 'group test.lnk'
+    Assert-Match $pairs "$long - 1 running window pinned" 'group test.lnk'
+    Assert-Scan $pairs "$short pinned" (,@("$short pinned", "$long pinned")) $true
+    Assert-Scan $pairs "$short pinned" (@("$short pinned", "$long pinned"), @("$short pinned", "$long pinned")) $true
+    Assert-Scan $pairs "$short pinned" (,@("$short pinned", "$short pinned", "$long pinned")) $false
+    Assert-Scan $pairs "$short pinned" (,@("$short pinned", "$long pinned", "Notes $short")) $false
+}
+$pairs = New-TestPins 'ab'
+$pairs.Add('cd.lnk', 'AppGroup.exe', 'cd', @('ab', 'cd'))
+Assert-Match $pairs 'ab cd pinned' $null   # two different groups of the same length stay ambiguous
 Write-Output "$checks checks passed"

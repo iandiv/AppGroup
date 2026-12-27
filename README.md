@@ -203,7 +203,7 @@ Made a video about AppGroup? [Open an issue or discussion](https://github.com/ia
 
 ## AGX extensions
 
-Since v2.0.0, AppGroup has an extension platform. Built-in features such as Show on Tray run as AGX extensions, so they can be disabled, uninstalled, or updated on their own. Manage them on the **Extensions** page, which has **Installed** and **Browse** tabs. Installing or updating an extension requires a trust confirmation.
+Since v2.0.0, AppGroup has an extension platform. Built-in features such as Show on Tray run as AGX extensions, so they can be disabled, uninstalled, or updated on their own. Manage them on the **Extensions** page, which has **Installed** and **Browse** tabs. Installing or updating an extension requires a trust confirmation. An extension that is bundled or downloaded from this repository's releases shows a **Reviewed by AppGroup** check mark on its settings page.
 
 AppGroup v2.0.0 includes seven extensions:
 

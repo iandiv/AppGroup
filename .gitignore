@@ -366,3 +366,4 @@ FodyWeavers.xsd
 
 # Local test extensions
 /DepProbe.Extension/
+/web/dist

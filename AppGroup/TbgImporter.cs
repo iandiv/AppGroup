@@ -32,7 +32,15 @@ namespace AppGroup {
                 XDocument doc = XDocument.Load(xmlPath);
                 XElement cat = doc.Root;
 
-                string groupName = cat.Element("n")?.Value?.Trim();
+                // "What's in a folder" mode: Fluent keeps the old apps in the file but shows only this folder
+                string folderSource = cat.Element("FolderSource")?.Value?.Trim();
+                if (!string.IsNullOrEmpty(folderSource)) {
+                    cat.Element("ShortcutList")?.Remove();
+                    cat.Add(new XElement("ShortcutList",
+                        new XElement("ProgramShortcut", new XElement("FilePath", folderSource))));
+                }
+
+                string groupName = cat.Element("Name")?.Value?.Trim();
                 if (string.IsNullOrEmpty(groupName))
                     groupName = Path.GetFileName(groupPath);
 
@@ -46,7 +54,7 @@ namespace AppGroup {
                 var iconPaths = new List<string>();
                 foreach (XElement sc in shortcuts) {
                     string filePath = sc.Element("FilePath")?.Value?.Trim();
-                    string shortcutName = sc.Element("n")?.Value?.Trim();
+                    string shortcutName = sc.Element("name")?.Value?.Trim();
                     if (string.IsNullOrEmpty(filePath)) continue;
 
                     string tbgIconPath = null;
@@ -58,9 +66,32 @@ namespace AppGroup {
                     if (tbgIconPath != null) {
                         iconPaths.Add(tbgIconPath);
                     }
+                    else if ((sc.Element("isWindowsApp")?.Value == "true" && !Path.IsPathRooted(filePath))
+                             || filePath.StartsWith("shell:") || filePath.StartsWith("::")) {
+                        // An app ID or shell place is not a file: get its icon the way the Add dialog does
+                        string parsing = filePath.StartsWith("shell:") || filePath.StartsWith("::")
+                            ? filePath : "shell:AppsFolder\\" + filePath;
+                        try {
+                            string cacheFile = Path.Combine(AppPaths.BaseDataPath, "RowIcons",
+                                Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(
+                                    System.Text.Encoding.UTF8.GetBytes(filePath))) + ".png");
+                            if (!File.Exists(cacheFile)) {
+                                byte[] png = await Task.Run(() =>
+                                    IconHelper.ExtractRowIconPng(parsing, 48));
+                                if (png != null) {
+                                    Directory.CreateDirectory(Path.GetDirectoryName(cacheFile));
+                                    await File.WriteAllBytesAsync(cacheFile, png);
+                                }
+                            }
+                            if (File.Exists(cacheFile)) iconPaths.Add(cacheFile);
+                        }
+                        catch { }
+                    }
                     else {
                         try {
-                            string cached = Path.GetExtension(filePath).Equals(".url", StringComparison.OrdinalIgnoreCase)
+                            string cached = Directory.Exists(filePath)
+                                ? await IconCache.GetFolderIconPathAsync(filePath)
+                                : Path.GetExtension(filePath).Equals(".url", StringComparison.OrdinalIgnoreCase)
                                 ? await IconHelper.GetUrlFileIconAsync(filePath)
                                 : await IconCache.GetIconPathAsync(filePath);
                             if (!string.IsNullOrEmpty(cached) && File.Exists(cached))
@@ -126,14 +157,24 @@ namespace AppGroup {
 
                 XElement cat = doc.Root;
 
+                // "What's in a folder" mode: Fluent keeps the old apps in the file but shows only this folder
+                string folderSource = cat.Element("FolderSource")?.Value?.Trim();
+                if (!string.IsNullOrEmpty(folderSource)) {
+                    cat.Element("ShortcutList")?.Remove();
+                    cat.Add(new XElement("ShortcutList",
+                        new XElement("ProgramShortcut", new XElement("FilePath", folderSource))));
+                }
+
                 var pathObj = new JsonObject();
                 foreach (XElement sc in cat.Element("ShortcutList")?.Elements("ProgramShortcut")
                                          ?? Array.Empty<XElement>()) {
                     string filePath = sc.Element("FilePath")?.Value?.Trim();
-                    string shortcutName = sc.Element("n")?.Value?.Trim();
+                    string shortcutName = sc.Element("name")?.Value?.Trim();
                     string args = sc.Element("Arguments")?.Value?.Trim();
 
                     if (string.IsNullOrEmpty(filePath)) continue;
+                    // Fluent's divider lines and nested groups are not apps
+                    if (filePath == "separator:" || filePath.StartsWith("group:")) continue;
 
                     string copiedIconPath = null;
                     try {
@@ -152,7 +193,29 @@ namespace AppGroup {
                     }
                     catch { }
 
-                    pathObj[filePath] = new JsonObject {
+                    // Store apps and some desktop apps are saved as an app ID, not a file:
+                    // point those at a shell:AppsFolder shortcut, as the Add dialog does.
+                    string itemPath = filePath;
+                    if (sc.Element("isWindowsApp")?.Value == "true" && !Path.IsPathRooted(filePath)) {
+                        string name = string.IsNullOrEmpty(shortcutName) ? "App" : shortcutName;
+                        string linkName = name;
+                        // two app IDs can share a name; don't overwrite the first one's shortcut
+                        for (int n = 2; pathObj.ContainsKey(Path.Combine(appGroupBase, "StartAppShortcuts",
+                                 string.Join("_", linkName.Split(Path.GetInvalidFileNameChars())) + ".lnk")); n++)
+                            linkName = $"{name} ({n})";
+                        itemPath = ShellInterop.CreateAppsFolderShortcut(filePath, linkName);
+                    }
+                    else if (filePath.StartsWith("shell:") || filePath.StartsWith("::")) {
+                        // Virtual folders (Control Panel, This PC, ...) are stored as Places shortcuts
+                        var place = ShellPlaces.Load().FirstOrDefault(p => p.FolderPath == null
+                                && p.Candidates.Any(c => filePath.EndsWith(c, StringComparison.OrdinalIgnoreCase)))
+                            ?? new ShellPlaces.Place(preview.GroupName, filePath, filePath);
+                        itemPath = ShellPlaces.EnsureShortcut(place);
+                        if (itemPath == null) continue;
+                        copiedIconPath = await ShellPlaces.EnsureIconAsync(place);
+                    }
+
+                    pathObj[itemPath] = new JsonObject {
                         ["tooltip"] = shortcutName,
                         ["args"] = string.IsNullOrEmpty(args) ? null : (JsonNode)args,
                         ["icon"] = copiedIconPath != null ? (JsonNode)copiedIconPath : null
@@ -195,7 +258,7 @@ namespace AppGroup {
                 root[groupKey] = new JsonObject {
                     ["groupName"] = preview.GroupName,
                     ["groupHeader"] = false,
-                    ["groupCol"] = preview.GroupCol > pathObj.Count ? pathObj.Count : preview.GroupCol,
+                    ["groupCol"] = Math.Min(JsonConfigHelper.ResolveColumns(preview.GroupCol, pathObj.Count), Math.Max(1, pathObj.Count)),
                     ["groupIcon"] = File.Exists(destIcoPath) ? destIcoPath : null,
                     ["showLabels"] = false,
                     ["labelSize"] = 12,

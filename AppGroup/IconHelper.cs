@@ -830,8 +830,16 @@ namespace AppGroup {
                         Bitmap iconBitmap = null;
                         if (Path.GetExtension(filePath).ToLower() == ".lnk") {
                             string lnkArgs = GetShortcutArguments(filePath);
-                            if (lnkArgs.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase))
-                                iconBitmap = ExtractAppIconViaShellFactory(lnkArgs, 256);
+                            if (lnkArgs.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase)) {
+                                // Store app IDs contain '!'. Desktop app IDs can come back at 256 as a
+                                // small framed icon, so ask for 48 (as the Add items list does) and scale up.
+                                if (lnkArgs.Contains('!'))
+                                    iconBitmap = ExtractAppIconViaShellFactory(lnkArgs, 256);
+                                else {
+                                    using var small = ExtractAppIconViaShellFactory(lnkArgs, 48, iconOnly: true);
+                                    if (small != null) iconBitmap = FitImageToSquare(small, 256);
+                                }
+                            }
 
                             if (iconBitmap == null)
                                 iconBitmap = await ExtractWindowsAppIconAsync(filePath, outputDirectory);

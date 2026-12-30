@@ -38,9 +38,7 @@ namespace AppGroup {
         public string IconPath { get; set; }
 
         public string DisplayName =>
-            !string.IsNullOrWhiteSpace(Tooltip) ? Tooltip
-            : Directory.Exists(FilePath) ? FileName          // folders: "my.folder" has no extension to strip
-            : Path.GetFileNameWithoutExtension(FileName);
+            !string.IsNullOrWhiteSpace(Tooltip) ? Tooltip : JsonConfigHelper.GetItemName(FilePath);
 
         public Visibility ArgsVisibility =>
             string.IsNullOrWhiteSpace(Args) ? Visibility.Collapsed : Visibility.Visible;
@@ -1482,7 +1480,8 @@ namespace AppGroup {
                             ExeFiles.Clear();
                         });
 
-                        if (groupCol > 0 && paths != null) {
+                        if (paths != null) {
+                            groupCol = JsonConfigHelper.ResolveColumns(groupCol, paths.Count);
                             DispatcherQueue.TryEnqueue(() => {
                                 _pendingColumns = groupCol.ToString();   // applied by UpdateSingleFolderInfo once the items are in
                                 GroupColComboBox.Items.Clear();

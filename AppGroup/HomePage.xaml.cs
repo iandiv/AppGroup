@@ -132,7 +132,7 @@ namespace AppGroup {
                                 pathEntries = pathEntries
                                     .OrderBy(p => {
                                         string tooltip = p.Value["tooltip"]?.GetValue<string>();
-                                        return !string.IsNullOrEmpty(tooltip) ? tooltip : Path.GetFileNameWithoutExtension(p.Key);
+                                        return !string.IsNullOrEmpty(tooltip) ? tooltip : JsonConfigHelper.GetItemName(p.Key);
                                     }, StringComparer.OrdinalIgnoreCase)
                                     .ToList();
                             }
@@ -479,7 +479,7 @@ namespace AppGroup {
                     pathEntries = pathEntries
                         .OrderBy(p => {
                             string tooltip = p.Value["tooltip"]?.GetValue<string>();
-                            return !string.IsNullOrEmpty(tooltip) ? tooltip : Path.GetFileNameWithoutExtension(p.Key);
+                            return !string.IsNullOrEmpty(tooltip) ? tooltip : JsonConfigHelper.GetItemName(p.Key);
                         }, StringComparer.OrdinalIgnoreCase)
                         .ToList();
                 }

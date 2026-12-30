@@ -1394,7 +1394,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
             if (foundGroup) {
                 maxPathItems = filteredGroup.Value.Path.Count;
-                maxColumns = filteredGroup.Value.GroupCol;
+                maxColumns = JsonConfigHelper.ResolveColumns(filteredGroup.Value.GroupCol, maxPathItems);
                 groupHeader = filteredGroup.Value.GroupHeader;
                 iconGroup = filteredGroup.Value.GroupIcon;
                 _showLabels = filteredGroup.Value.ShowLabels;
@@ -1413,7 +1413,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 if (ApplyIconSize("Normal")) InitializeTemplates();
                 foreach (var group in _groups.Values) {
                     maxPathItems = Math.Max(maxPathItems, group.Path.Count);
-                    maxColumns = Math.Max(maxColumns, group.GroupCol);
+                    maxColumns = Math.Max(maxColumns, JsonConfigHelper.ResolveColumns(group.GroupCol, group.Path.Count));
                 }
                 _currentColumns = maxColumns;
             }
@@ -1888,7 +1888,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 }
                 catch { }
             }
-            return Path.GetFileNameWithoutExtension(filePath);
+            return JsonConfigHelper.GetItemName(filePath);
         }
 
         private async Task LoadGridItems(Dictionary<string, PathData> pathsWithProperties) {
@@ -1930,7 +1930,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
                     var popupItem = new PopupItem {
                         Path = path,
-                        Name = Path.GetFileNameWithoutExtension(path),
+                        Name = JsonConfigHelper.GetItemName(path),
                         ToolTip = tooltip,
                         TipText = _showTooltips ? tooltip : null,
                         Icon = null,
@@ -2501,7 +2501,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 built[group.GroupName] = new {
                     name = group.GroupName,
                     showHeader = group.GroupHeader,
-                    columns = group.GroupCol,
+                    columns = JsonConfigHelper.ResolveColumns(group.GroupCol, group.Path.Count),
                     showLabels = group.ShowLabels,
                     labelSize = group.LabelSize > 0 ? group.LabelSize : DEFAULT_LABEL_SIZE,
                     labelPosition = group.LabelPosition ?? DEFAULT_LABEL_POSITION,
@@ -2543,7 +2543,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     var d = g.Path[p];
                     return new PopupItem {
                         Path = p,
-                        Name = Path.GetFileNameWithoutExtension(p),
+                        Name = JsonConfigHelper.GetItemName(p),
                         ToolTip = !string.IsNullOrEmpty(d.Tooltip) ? d.Tooltip : GetDisplayNameBackground(p),
                         Args = d.Args ?? "",
                         CustomIconPath = string.IsNullOrEmpty(d.Icon) ? null : d.Icon
@@ -2613,7 +2613,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     showLabels = group.ShowLabels,
                     labelSize = group.LabelSize > 0 ? group.LabelSize : DEFAULT_LABEL_SIZE,
                     labelPosition = group.LabelPosition ?? DEFAULT_LABEL_POSITION,
-                    columns = group.GroupCol,
+                    columns = JsonConfigHelper.ResolveColumns(group.GroupCol, group.Path.Count),
                     showHeader = group.GroupHeader,
                     headerPosition = group.HeaderPosition ?? "Top",
                     layout = group.Layout ?? "Default"
@@ -3117,7 +3117,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
         private string GetDisplayName(string filePath) {
             if (string.IsNullOrEmpty(filePath)) return "Unknown";
             string extension = Path.GetExtension(filePath).ToLower();
-            if (string.IsNullOrEmpty(extension)) return Path.GetFileName(filePath);
+            if (string.IsNullOrEmpty(extension)) return JsonConfigHelper.GetItemName(filePath);
             if (extension == ".exe") {
                 try {
                     var versionInfo = System.Diagnostics.FileVersionInfo.GetVersionInfo(filePath);
@@ -3125,7 +3125,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 }
                 catch { }
             }
-            return Path.GetFileNameWithoutExtension(filePath);
+            return JsonConfigHelper.GetItemName(filePath);
         }
 
 

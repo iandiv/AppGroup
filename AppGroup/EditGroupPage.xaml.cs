@@ -79,6 +79,18 @@ namespace AppGroup {
         public string SearchText { get; init; }
         public bool IconStarted { get; set; }
 
+        // "×2": how many entries in this group are this app, whatever their custom arguments
+        private string _badge = "";
+        public string Badge {
+            get => _badge;
+            set {
+                _badge = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Badge)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BadgeVisibility)));
+            }
+        }
+        public Visibility BadgeVisibility => _badge.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+
         private ImageSource? _icon;
         public ImageSource? Icon {
             get => _icon;
@@ -740,6 +752,7 @@ namespace AppGroup {
             <Setter Property='BorderBrush' Value='{ThemeResource CardStrokeColorDefaultBrush}'/>
             <Setter Property='CornerRadius' Value='4'/>
             <Setter Property='Margin' Value='0'/>
+            <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
         </Style>
     </Grid.Resources>
     <Grid.RowDefinitions>
@@ -796,13 +809,24 @@ namespace AppGroup {
                   ItemContainerStyle='{StaticResource CardRow}'>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <StackPanel Orientation='Horizontal' Padding='0,12,0,12'>
-                        <Image Source='{Binding Icon}' Width='25' Height='25' Margin='0,0,12,0' VerticalAlignment='Center'/>
-                        <StackPanel VerticalAlignment='Center'>
+                    <Grid Padding='0,12,0,12' ColumnSpacing='12'>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width='Auto'/>
+                            <ColumnDefinition Width='*'/>
+                            <ColumnDefinition Width='Auto'/>
+                        </Grid.ColumnDefinitions>
+                        <Image Source='{Binding Icon}' Width='25' Height='25' VerticalAlignment='Center'/>
+                        <StackPanel Grid.Column='1' VerticalAlignment='Center'>
                             <TextBlock Text='{Binding Name}' TextTrimming='CharacterEllipsis'/>
                             <TextBlock Text='{Binding Path=SourceText}' FontSize='10' Opacity='0.7'/>
                         </StackPanel>
-                    </StackPanel>
+                        <Border Grid.Column='2' VerticalAlignment='Center' Padding='6,2' CornerRadius='3' BorderThickness='1'
+                                Visibility='{Binding BadgeVisibility}'
+                                Background='{ThemeResource CardBackgroundFillColorSecondaryBrush}'
+                                BorderBrush='{ThemeResource CardStrokeColorDefaultBrush}'>
+                            <TextBlock Text='{Binding Badge}' FontSize='10' Opacity='0.7'/>
+                        </Border>
+                    </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
@@ -1003,6 +1027,7 @@ namespace AppGroup {
                             category.Items.Add(new ComboBoxItem { Content = Loc.T("EditDlgCatStoreApps"), Tag = "Store app" });
                         loading = false;
                         Filter();
+                        _ = ShowInGroupCountsAsync(allApps.ToList(), ExeFiles.Select(f => f.FilePath).ToList());
 
                         // 3) Places
                         var places = await Task.Run(ShellPlaces.Load);
@@ -1133,6 +1158,47 @@ namespace AppGroup {
             catch (Exception ex) {
                 await ShowDialog(Loc.T("DialogError"), Loc.T("BackupErrorOccurred", ex.Message));
             }
+        }
+
+        // Entries are matched by what they open (target + the shortcut's own arguments), so copies such as
+        // "Chrome (2).lnk", a plain chrome.exe and browser web apps are each counted correctly.
+        private static async Task ShowInGroupCountsAsync(List<AppRow> rows, List<string> inGroup) {
+            if (inGroup.Count == 0) return;
+            try {
+                var map = await GetAumidMapAsync();
+                var counts = await Task.Run(() => {
+                    var shell = new WshShell();
+                    string Key(string path) {
+                        if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && File.Exists(path)) {
+                            try {
+                                var link = (IWshShortcut)shell.CreateShortcut(path);
+                                if (!string.IsNullOrEmpty(link.TargetPath)) return link.TargetPath + "|" + link.Arguments;
+                            }
+                            catch (Exception ex) { Debug.WriteLine($"AddItems count '{path}': {ex.Message}"); }
+                            // no readable target: fall back to the name, without the " (2)" of a copy
+                            return Regex.Replace(Path.GetFileName(path), @" \(\d+\)(?=\.lnk$)", "");
+                        }
+                        return path + "|";
+                    }
+
+                    var have = inGroup.GroupBy(Key, StringComparer.OrdinalIgnoreCase)
+                                      .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+                    string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+
+                    return rows.Select(r => {
+                        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        if (r.Path != null) keys.Add(Key(r.Path));
+                        if (r.Aumid != null) {
+                            keys.Add(explorer + "|shell:AppsFolder\\" + r.Aumid);
+                            if (map.TryGetValue(r.Aumid, out var lnk)) keys.Add(Key(lnk));
+                        }
+                        return keys.Sum(k => have.TryGetValue(k, out int n) ? n : 0);
+                    }).ToList();
+                });
+                for (int i = 0; i < rows.Count; i++)
+                    if (counts[i] > 0) rows[i].Badge = "×" + counts[i];
+            }
+            catch (Exception ex) { Debug.WriteLine($"AddItems counts: {ex.Message}"); }
         }
 
         // One row: icon, name, small source label

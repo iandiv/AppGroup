@@ -2,10 +2,17 @@
   "id": "RunningIndicator",
   "name": "Running Indicator",
   "description": "Shows a dot on popup items whose app is running",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "IanDiv",
   "iconGlyph": "\uEF2D",
   "changelog": [
+    {
+      "version": "1.0.2",
+      "date": "2026-12-30",
+      "changes": [
+        "A shortcut that runs explorer.exe with arguments now restores only a window showing that folder, and otherwise opens it"
+      ]
+    },
     {
       "version": "1.0.1",
       "date": "2026-12-18",

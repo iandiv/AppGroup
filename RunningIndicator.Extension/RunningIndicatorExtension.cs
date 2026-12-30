@@ -45,6 +45,21 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
         // A browser app window (PWA): it shares the browser's exe, so only its own AUMID may match.
         public bool IsBrowserApp => Args != null &&
             (Args.Contains("--app-id=", StringComparison.OrdinalIgnoreCase) || Args.Contains("--app=", StringComparison.OrdinalIgnoreCase));
+
+        // explorer.exe with arguments opens one particular place, but every Explorer window has the same exe path.
+        public bool IsExplorerLocation => Target != null && IsExplorer(Target) && !string.IsNullOrWhiteSpace(Args);
+
+        // The folder those arguments open, or null when it isn't a plain folder (/select, shell: places, ...).
+        public string? ExplorerFolder
+        {
+            get
+            {
+                var a = System.Text.RegularExpressions.Regex.Replace(Args!.Trim(), @"^(/(n|e|root)\s*,\s*)+", "",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim().Trim('"');
+                a = Environment.ExpandEnvironmentVariables(a);
+                return Path.IsPathFullyQualified(a) ? Path.GetFullPath(a).TrimEnd('\\') : null;
+            }
+        }
     }
 
     // ── badges ──
@@ -73,6 +88,9 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
             var info = InfoOf(item.Path ?? "");
             if (info == null) return false;
             var wins = Wins(info.Aumid != null, fresh: true, refreshAumid: true);
+            lock (_foldersLock) _folders = null;   // a click must see where each Explorer window is now
+            if (info.IsExplorerLocation)
+                Log($"click: args={info.Args} folder={info.ExplorerFolder ?? "(none)"} open=[{string.Join(" | ", ExplorerFolders().Select(e => $"{e.Hwnd}:{e.Folder}"))}]");
             foreach (var w in wins)
                 if (Matches(info, w)) { Focus(w.Hwnd); return true; }
         }
@@ -80,7 +98,7 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
         return false;
     }
 
-    private static bool Matches(LinkInfo info, Win w)
+    private bool Matches(LinkInfo info, Win w)
     {
         if (info.Aumid != null)
         {
@@ -88,7 +106,66 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
             if (SamePackage(info.Aumid, w.ProcAumid)) return true;   // a packaged app whose window belongs to another app id of the same package
         }
         if (info.IsBrowserApp) return false;
+        if (info.IsExplorerLocation)
+            return info.ExplorerFolder is { } folder && IsExplorer(w.Path)
+                && ExplorerFolders().Any(e => e.Hwnd == w.Hwnd && e.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase));
         return info.Target != null && w.Path.Equals(info.Target, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ── what each Explorer window is showing ──
+    private readonly object _foldersLock = new();
+    private List<(IntPtr Hwnd, string Folder)>? _folders;
+    private DateTime _foldersAt;
+
+    private List<(IntPtr Hwnd, string Folder)> ExplorerFolders()
+    {
+        lock (_foldersLock)
+        {
+            if (_folders != null && DateTime.UtcNow - _foldersAt < TimeSpan.FromMilliseconds(1500)) return _folders;
+            var list = new List<(IntPtr, string)>();
+            try
+            {
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!;
+                foreach (dynamic window in shell.Windows())
+                {
+                    try
+                    {
+                        var hwnd = new IntPtr((long)window.HWND);
+                        if (!IsActiveTab((object)window, hwnd)) continue;
+                        string folder = window.Document.Folder.Self.Path;
+                        list.Add((hwnd, folder.TrimEnd('\\')));
+                    }
+                    catch (Exception ex) { Log($"explorer window skipped: {ex.GetType().Name}: {ex.Message}"); }
+                }
+            }
+            catch (Exception ex) { Log($"explorer windows unreadable: {ex.GetType().Name}: {ex.Message}"); }
+            _foldersAt = DateTime.UtcNow;
+            return _folders = list;
+        }
+    }
+
+    // Windows 11 lists every tab under the same window; only the one in front counts.
+    private static bool IsActiveTab(object window, IntPtr hwnd)
+    {
+        var active = FindWindowEx(hwnd, IntPtr.Zero, "ShellTabWindowClass", null);
+        if (active == IntPtr.Zero) return true;   // no tabs (Windows 10)
+        var service = new Guid("4C96BE40-915C-11CF-99D3-00AA004A19F2");   // SID_STopLevelBrowser
+        var iid = new Guid("000214E2-0000-0000-C000-000000000046");       // IID_IShellBrowser
+        if (((IComServiceProvider)window).QueryService(ref service, ref iid, out var ptr) != 0) return true;   // can't tell: count it
+        try { return ((IOleWindow)Marshal.GetObjectForIUnknown(ptr)).GetWindow(out var tab) == 0 && tab == active; }
+        finally { Marshal.Release(ptr); }
+    }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("6D5140C1-7436-11CE-8034-00AA006009FA")]
+    private interface IComServiceProvider
+    {
+        [PreserveSig] int QueryService(ref Guid service, ref Guid riid, out IntPtr ppv);
+    }
+
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("00000114-0000-0000-C000-000000000046")]
+    private interface IOleWindow
+    {
+        [PreserveSig] int GetWindow(out IntPtr hwnd);
     }
 
     private static bool SamePackage(string a, string? b)
@@ -498,7 +575,7 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
         {
             bool hasMine = false;
             foreach (var w in wins)
-                if (!IsOwnWindow(w.Hwnd) && !IsExplorer(w.Path) && g.Members.Any(m => Matches(m, w))) { hasMine = true; break; }
+                if (!IsOwnWindow(w.Hwnd) && g.Members.Any(m => (!IsExplorer(w.Path) || m.IsExplorerLocation) && Matches(m, w))) { hasMine = true; break; }
 
             if (!hasMine) _presentSince.Remove(name);
             if (hasMine)

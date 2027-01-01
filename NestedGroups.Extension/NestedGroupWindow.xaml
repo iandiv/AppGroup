@@ -10,14 +10,18 @@
     <Grid x:Name="MainGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <ScrollViewer Grid.Row="1" x:Name="ScrollView" VerticalScrollMode="Auto" CornerRadius="0" Margin="30"
+        <Grid x:Name="SearchTop" Grid.Row="0" Visibility="Collapsed"/>
+        <Grid x:Name="SearchBottom" Grid.Row="3" Visibility="Collapsed"/>
+        <ScrollViewer Grid.Row="2" x:Name="ScrollView" VerticalScrollMode="Auto" CornerRadius="0" Margin="30"
                       VerticalContentAlignment="Center" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
                       HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="GridPanel" Width="Auto" Height="Auto" VerticalAlignment="Center" HorizontalAlignment="Center"/>
         </ScrollViewer>
-        <StackPanel Grid.Row="0">
+        <StackPanel Grid.Row="1">
             <Grid x:Name="Header" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>

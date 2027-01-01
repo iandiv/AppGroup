@@ -30,6 +30,10 @@ namespace NestedGroups
         public string LabelPosition { get; set; } = "Bottom";
 
         public string SortMode { get; set; } = "Manual";
+        public bool ShowTooltips { get; set; } = true;
+        public bool ShowEditButton { get; set; } = true;
+        public bool ShowSearchButton { get; set; } = true;
+        public string SearchPosition { get; set; }   // null = the header's side
 
         public SubDto Clone() => (SubDto)MemberwiseClone();
     }
@@ -40,6 +44,11 @@ namespace NestedGroups
         public bool ShowLabels { get; set; }
         public int LabelSize { get; set; } = 12;
         public string LabelPosition { get; set; } = "Bottom";
+        public int Columns { get; set; }            // 0 on an older host: the fields below are then ignored
+        public bool ShowHeader { get; set; }
+        public string HeaderPosition { get; set; }
+        public string Layout { get; set; }
+        public string SortMode { get; set; }
     }
 
     // Copy of the host's IconMetrics table (IconMetrics.cs). Keep in sync with the host.
@@ -71,6 +80,10 @@ namespace NestedGroups
         public string Layout { get; set; } = "Default";
         public string IconSize { get; set; } = "Normal";
         public bool CanReorder { get; set; } = true;
+        public bool ShowTooltips { get; set; } = true;
+        public bool ShowEditButton { get; set; } = true;
+        public bool ShowSearchButton { get; set; } = true;
+        public string SearchPosition { get; set; }
         public List<ItemDto> Items { get; set; } = new();
     }
 
@@ -88,6 +101,7 @@ namespace NestedGroups
     {
         public string Path { get; set; }
         public string ToolTip { get; set; }
+        public string TipText { get; set; }   // null when the group has tooltips off
         public string Args { get; set; }
         public string Kind { get; set; }
         public string Target { get; set; }

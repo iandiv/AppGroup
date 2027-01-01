@@ -10,7 +10,8 @@
       "version": "1.0.2",
       "date": "2026-12-30",
       "changes": [
-        "A shortcut that runs explorer.exe with arguments now restores only a window showing that folder, and otherwise opens it"
+        "A shortcut that runs explorer.exe with arguments now restores only a window showing that folder, and otherwise opens it",
+        "Folder items now show a running dot, on the popup item and the pinned group icon, while an Explorer window is showing that folder"
       ]
     },
     {

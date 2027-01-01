@@ -65,7 +65,7 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
     // ── badges ──
     public ItemBadge?[] GetBadges(IReadOnlyList<ItemInfo> items)
     {
-        var infos = items.Select(i => (i.IsFolder || i.IsSubgroup) ? null : InfoOfSafe(i.Path)).ToList();
+        var infos = items.Select(i => i.IsSubgroup ? null : InfoOfSafe(i.Path)).ToList();
         var wins = Wins(infos.Any(i => i?.Aumid != null));
         var res = new ItemBadge?[items.Count];
         for (int i = 0; i < res.Length; i++)
@@ -185,6 +185,7 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
     {
         var p = Environment.ExpandEnvironmentVariables(raw);
         if (p.StartsWith(AppsFolder, StringComparison.OrdinalIgnoreCase)) return new LinkInfo(null, null, p[AppsFolder.Length..].Trim('"'));   // Store app: only its AUMID identifies it
+        if (Directory.Exists(p)) return new LinkInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"\"{p}\"", null);   // folder item: match the Explorer window showing it
         if (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return new LinkInfo(Path.GetFullPath(p), null, null);
         if (!p.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(p)) return null;
 
@@ -1180,7 +1181,7 @@ public sealed class RunningIndicatorExtension : IAppGroupExtension, IItemDecorat
                 if (g.Value.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.Object)
                     foreach (var item in p.EnumerateObject())
                     {
-                        if (InfoOfSafe(item.Name) is { } info) members.Add(info);   // folders and missing files give null: skipped
+                        if (InfoOfSafe(item.Name) is { } info) members.Add(info);   // missing files give null: skipped
                         else
                         {
                             var ex = Environment.ExpandEnvironmentVariables(item.Name);

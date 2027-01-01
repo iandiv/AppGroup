@@ -52,7 +52,9 @@ namespace AppGroup {
             // Group
             flyout.Items.Add(new MenuFlyoutSeparator());
             bool search = false;   // opened once the menu has closed: closing it moves focus, which would hide the box again
-            flyout.Items.Add(Menu(Loc.T("EditDlgSearch"), "\uE721", () => search = true));
+            var searchItem = Menu(Loc.T("EditDlgSearch"), "\uE721", () => search = true);
+            searchItem.KeyboardAcceleratorTextOverride = "Ctrl+F";
+            flyout.Items.Add(searchItem);
             flyout.Items.Add(Menu(Loc.T("MenuEditGroup"), "\ue70f", () => new EditGroupHelper("Edit Group", _groupId).Activate()));
             if (settings.EnableLaunchAll)
                 flyout.Items.Add(Menu(Loc.T("MenuLaunchAll"), "\ue8a9", () => {

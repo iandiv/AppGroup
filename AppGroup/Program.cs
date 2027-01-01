@@ -20,7 +20,26 @@ namespace AppGroup {
 
             int msgId = NativeMethods.WM_UPDATE_GROUP;
             string[] cmdArgs = Environment.GetCommandLineArgs();
+            bool isGroupClick = cmdArgs.Length > 1 && cmdArgs[1] is not ("EditGroupWindow" or "LaunchAll")
+                && !cmdArgs.Skip(1).Any(a => a.StartsWith("--", StringComparison.Ordinal));
+            if (isGroupClick) {
+                IntPtr popup = NativeMethods.FindAppGroupWindow("Popup Window");
+                if (popup != IntPtr.Zero) {
+                    string command = cmdArgs[1];
+                    NativeMethods.SendString(popup, command);   // first, so the popup doesn't wait for the rest
+                    Loc.Init(SettingsHelper.ReadSavedLanguage());
 
+                    // build this group's jump list once; the jl_ file records that it's done
+                    string safe = string.Concat(command.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+                    bool la = SettingsHelper.LoadSettingsAsync().GetAwaiter().GetResult().EnableLaunchAll;
+                    string marker = Path.Combine(AppPaths.BaseDataPath, "jl_" + safe + (la ? "_la1" : "_la0"));
+                    if (!File.Exists(marker)) {
+                        InitializeJumpListSync();
+                        try { File.WriteAllText(marker, ""); } catch { }
+                    }
+                    return;
+                }
+            }
             // "Open AppGroup" jump list item: a launch with no arguments shows the main window (or starts the app)
             if (cmdArgs.Length > 1 && cmdArgs[1] == "--open-main") {
                 Process.Start(Environment.ProcessPath);
@@ -76,18 +95,7 @@ namespace AppGroup {
                     }).Wait();
                     return;
                 }
-                if (existingPopupHWnd != IntPtr.Zero) {
-                    NativeMethods.SendString(existingPopupHWnd, command);
-
-                    string safe = string.Concat(command.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-                    bool la = SettingsHelper.LoadSettingsAsync().GetAwaiter().GetResult().EnableLaunchAll;
-                    string marker = Path.Combine(AppPaths.BaseDataPath, "jl_" + safe + (la ? "_la1" : "_la0"));
-                    if (!File.Exists(marker)) {
-                        InitializeJumpListSync();
-                        try { File.WriteAllText(marker, ""); } catch { }
-                    }
-                    return;
-                }
+            
 
                 try {
                     int groupId = JsonConfigHelper.FindKeyByGroupName(command);

@@ -645,7 +645,7 @@ namespace AppGroup {
 
         private void StartBadgeRefresh() {
             if (!ExtensionManager.HasDecorators(BadgeTarget)) return;
-            RefreshBadges();
+            _ = RefreshBadgesAfterShownAsync(_iconLoadCts.Token);   // was: RefreshBadges();
             if (_badgeTimer == null) {
                 _badgeTimer = DispatcherQueue.CreateTimer();
                 _badgeTimer.Interval = TimeSpan.FromSeconds(2);
@@ -660,6 +660,14 @@ namespace AppGroup {
                 };
             }
             if (!_badgeTimer.IsRunning) _badgeTimer.Start();
+        }
+
+        private async Task RefreshBadgesAfterShownAsync(CancellationToken token) {
+            if (PopupItems.Count == 0) return;
+            await _windowShown.Task;
+            await _slideTask;
+            await Task.Delay(250);   // let the content animation finish (my estimate)
+            if (!token.IsCancellationRequested) RefreshBadges();
         }
 
         private void RefreshBadges() {
@@ -747,13 +755,13 @@ namespace AppGroup {
                 EraseToAcrylic(hWnd, wParam);
                 return (IntPtr)1;
             }
-            if (msg == 0x0047 /* WM_WINDOWPOSCHANGED */) {
-                var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
-                if (wp.x < 100 && wp.y < 100 && this.AppWindow.IsVisible)
-                    Debug.WriteLine($"[WP] {DateTime.Now:ss.fff} x={wp.x} y={wp.y} {wp.cx}x{wp.cy} flags=0x{wp.flags:X} group={_groupFilter} items={PopupItems.Count}\n{Environment.StackTrace}");
-            }
-            else if (msg == 0x0018 /* WM_SHOWWINDOW */ && wParam != IntPtr.Zero)
-                Debug.WriteLine($"[SHOW] {DateTime.Now:ss.fff} group={_groupFilter} items={PopupItems.Count}\n{Environment.StackTrace}");
+            //if (msg == 0x0047 /* WM_WINDOWPOSCHANGED */) {
+            //    var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+            //    if (wp.x < 100 && wp.y < 100 && this.AppWindow.IsVisible)
+            //        Debug.WriteLine($"[WP] {DateTime.Now:ss.fff} x={wp.x} y={wp.y} {wp.cx}x{wp.cy} flags=0x{wp.flags:X} group={_groupFilter} items={PopupItems.Count}\n{Environment.StackTrace}");
+            //}
+            //else if (msg == 0x0018 /* WM_SHOWWINDOW */ && wParam != IntPtr.Zero)
+            //    Debug.WriteLine($"[SHOW] {DateTime.Now:ss.fff} group={_groupFilter} items={PopupItems.Count}\n{Environment.StackTrace}");
             if (msg == NativeMethods.WM_COPYDATA) {
                 try {
                     NativeMethods.COPYDATASTRUCT cds = (NativeMethods.COPYDATASTRUCT)Marshal.PtrToStructure(
@@ -812,10 +820,11 @@ namespace AppGroup {
             return NativeMethods.DefSubclassProc(hWnd, msg, wParam, lParam);
         }
 
+        [Conditional("DEBUG")]
         private void Trace(string tag) {
             NativeMethods.GetWindowRect(this.GetWindowHandle(), out var r);
-            Debug.WriteLine($"[T {DateTime.Now:ss.fff}] {tag} | inst={GetHashCode()} group={_groupFilter} vis={AppWindow.IsVisible} " +
-                $"rect={r.left},{r.top} {r.right - r.left}x{r.bottom - r.top} open={_isPopupCurrentlyOpen} closing={_isClosing} loaded={_isLoaded} items={PopupItems.Count}");
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "appgroup_perf.log"),
+    $"[T {DateTime.Now:ss.fff}] {tag} group={_groupFilter}\n");
         }
         private static readonly SemaphoreSlim _openGate = new(1, 1);
 
@@ -889,7 +898,10 @@ namespace AppGroup {
             if (tray != IntPtr.Zero) NativeMethods.ForceForegroundWindow(tray);
             await Task.Delay(30);
             // before our window is activated: Window_Activated can start loading, and it needs the position
+            Trace("delay-done");                      // new
             if (locate != null) at = await locate;
+            Trace("located");                         // new
+
             _receivedCursorPos = at ?? _lastClickPos;
             _openAnchor = at ?? _lastClickPos;
             NativeMethods.ForceForegroundWindow(this.GetWindowHandle());
@@ -1168,6 +1180,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     Debug.WriteLine($"[Perf] init {timer.ElapsedMilliseconds}ms");
                     try {
                         await CreateDynamicContent();
+                        Trace("content-done");
                         Debug.WriteLine($"[Perf] content {timer.ElapsedMilliseconds}ms");
 
                         if (!string.IsNullOrEmpty(_groupFilter)) {
@@ -1186,7 +1199,10 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                         drawFirst = !(await SettingsHelper.LoadSettingsAsync()).EnableContentSlideAnimation;
                         if (drawFirst) GridPanel.Opacity = 1;
                         MainGrid.UpdateLayout();   // create the item containers now, not during the slide
+                        Trace("layout-done");
+                        Trace($"built {(_gridView?.ItemsPanelRoot as Panel)?.Children.Count} of {PopupItems.Count}, capped={_heightCapped}");   // new
                         await ElementCompositionPreview.GetElementVisual(MainGrid).Compositor.RequestCommitAsync();
+                        Trace("layout-commit");    // new
                         Debug.WriteLine($"[Perf] layout {timer.ElapsedMilliseconds}ms, {PopupItems.Count} items, {(_gridView?.ItemsPanelRoot as Panel)?.Children.Count} built, max height {_gridView?.MaxHeight:0}");
                     }
                     finally {
@@ -1198,9 +1214,12 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                             SetCloak(hwnd, true);
                             NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOWNOACTIVATE);
                             await ElementCompositionPreview.GetElementVisual(MainGrid).Compositor.RequestCommitAsync();
-                            await Task.Delay(30);
+                            Trace("cloaked-commit");   // new
+                            //await Task.Delay(30);
+                            Trace("before-slide");     // new
                             if (!_disposed && (_parentPopup != null || _isPopupCurrentlyOpen)) {   // not closed meanwhile
                                 show();
+                                Trace("shown");
                                 RefreshFrame();
                                 _windowShown.TrySetResult();
                             }
@@ -1217,7 +1236,6 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 Interlocked.Exchange(ref _isLoadingConfig, 0);
             }
         }
-
         private static void SetCloak(IntPtr hWnd, bool on) {
             int value = on ? 1 : 0;
             NativeMethods.DwmSetWindowAttribute(hWnd, 13 /* DWMWA_CLOAK */, ref value, sizeof(int));
@@ -1234,7 +1252,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             GridPanel.Opacity = 0;
             _iconLoadCts.Cancel();
             _iconLoadCts = new CancellationTokenSource();
-
+            _badgeTimer?.Stop();
             // Fix: snapshot _groups locally. The field can be nulled by a concurrent
             // deactivation/cleanup (queued via DispatcherQueue) while this loop is
             // suspended at the `await LoadGridItems` below, during rapid open/close.
@@ -1301,12 +1319,10 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     ItemsPanel = selectedPanelTemplate,
                     ItemContainerStyle = GetGridItemStyle(),
                 };
-                //_gridView.ItemContainerTransitions = null;
-                //_gridView.Transitions = null;
 
                 _gridView.ItemContainerTransitions = new TransitionCollection {
-    new RepositionThemeTransition { IsStaggeringEnabled = false }
-};
+            new RepositionThemeTransition { IsStaggeringEnabled = false }
+        };
                 _gridView.RightTapped += GridView_RightTapped;
                 _gridView.DragItemsCompleted += GridView_DragItemsCompleted;
                 _gridView.ItemClick += GridView_ItemClick;
@@ -1316,9 +1332,11 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 if (currentGridView == null) return;
 
                 currentGridView.ItemsSource = PopupItems;
+                Trace("source-set");   // new
                 _gridView = currentGridView;
                 FitGridHeight();   // before the first layout, or every item gets built
                 GridPanel.Children.Add(currentGridView);
+                Trace("grid-added");   // new
 
                 if (!_anyGroupDisplayed) {
                     GridPanel.Children.Add(new TextBlock {
@@ -1332,7 +1350,119 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 }
             }
             StartBadgeRefresh();
+            Trace("badges-done");
         }
+
+        //        private async Task CreateDynamicContent() {
+        //            UnsubscribeGridViewHandlers();
+        //            PopupItems.Clear();
+        //            GridPanel.Children.Clear();
+        //            HeaderText.Text = "";
+        //            ResetSearch();   // the window is reused: every open starts without a search
+        //            _anyGroupDisplayed = false;
+        //            GridPanel.RenderTransform = null;
+        //            GridPanel.Opacity = 0;
+        //            _iconLoadCts.Cancel();
+        //            _iconLoadCts = new CancellationTokenSource();
+
+        //            // Fix: snapshot _groups locally. The field can be nulled by a concurrent
+        //            // deactivation/cleanup (queued via DispatcherQueue) while this loop is
+        //            // suspended at the `await LoadGridItems` below, during rapid open/close.
+        //            var groupsSnapshot = _groups;
+        //            if (groupsSnapshot == null) return;
+
+        //            foreach (var group in groupsSnapshot) {
+        //                if (_groupFilter != null && !group.Value.GroupName.Equals(_groupFilter, StringComparison.OrdinalIgnoreCase))
+        //                    continue;
+
+        //                _anyGroupDisplayed = true;
+
+        //                if (group.Value.GroupHeader) {
+        //                    Header.Visibility = Visibility.Visible;
+        //                    HeaderText.Text = group.Value.GroupName;
+        //                    ScrollView.Margin = new Thickness(0, 0, 0, 5);
+        //                }
+        //                else {
+        //                    Header.Visibility = Visibility.Collapsed;
+        //                    ScrollView.Margin = new Thickness(0, 5, 0, 5);
+        //                }
+        //                HeaderEditButton.Visibility = group.Value.GroupHeader ? Visibility.Visible : Visibility.Collapsed;
+
+        //                // Hidden, not collapsed: it keeps its space, so the header (and the popup height) stays the same.
+        //                bool editButton = group.Value.GroupHeader && group.Value.ShowEditButton;
+        //                _editButtonShown = editButton;
+        //                HeaderEditButton.Opacity = editButton ? 1 : 0;
+        //                HeaderEditButton.IsHitTestVisible = editButton;
+        //                HeaderEditButton.IsTabStop = editButton;
+        //                // the box sits inside the header when both are set to the same side
+        //                string headerSide = group.Value.HeaderPosition ?? "Top";
+        //                _searchSide = group.Value.SearchPosition is "Top" or "Bottom" ? group.Value.SearchPosition : headerSide;
+        //                _searchInHeader = group.Value.GroupHeader && _searchSide == headerSide;
+        //                bool searchButton = group.Value.GroupHeader && group.Value.ShowSearchButton;
+        //                HeaderSearchButton.Opacity = searchButton ? 1 : 0;   // keeps its space, like the edit button
+        //                HeaderSearchButton.IsHitTestVisible = HeaderSearchButton.IsTabStop = searchButton;
+        //                _showTooltips = group.Value.ShowTooltips;
+
+        //                bool useHorizontalLabels = _showLabels && _labelPosition == "Right";
+        //                DataTemplate selectedItemTemplate;
+        //                ItemsPanelTemplate selectedPanelTemplate;
+
+        //                if (useHorizontalLabels) {
+        //                    selectedItemTemplate = _itemTemplateHorizontalLabel;
+        //                    selectedPanelTemplate = _panelTemplateHorizontalLabel;
+        //                }
+        //                else if (_showLabels) {
+        //                    selectedItemTemplate = _itemTemplateWithLabel;
+        //                    selectedPanelTemplate = _panelTemplateWithLabel;
+        //                }
+        //                else {
+        //                    selectedItemTemplate = _itemTemplate;
+        //                    selectedPanelTemplate = _panelTemplate;
+        //                }
+
+        //                _gridView = new GridView {
+        //                    SelectionMode = ListViewSelectionMode.None,
+        //                    IsItemClickEnabled = true,
+        //                    HorizontalAlignment = HorizontalAlignment.Left,
+        //                    CanDragItems = true,
+        //                    CanReorderItems = _sortMode != "Alphabetical",   // changed from: true
+        //                    AllowDrop = true,
+        //                    ItemTemplate = selectedItemTemplate,
+        //                    ItemsPanel = selectedPanelTemplate,
+        //                    ItemContainerStyle = GetGridItemStyle(),
+        //                };
+        //                //_gridView.ItemContainerTransitions = null;
+        //                //_gridView.Transitions = null;
+
+        //                _gridView.ItemContainerTransitions = new TransitionCollection {
+        //    new RepositionThemeTransition { IsStaggeringEnabled = false }
+        //};
+        //                _gridView.RightTapped += GridView_RightTapped;
+        //                _gridView.DragItemsCompleted += GridView_DragItemsCompleted;
+        //                _gridView.ItemClick += GridView_ItemClick;
+
+        //                var currentGridView = _gridView;
+        //                await LoadGridItems(group.Value.Path);
+        //                if (currentGridView == null) return;
+
+        //                currentGridView.ItemsSource = PopupItems;
+        //                _gridView = currentGridView;
+        //                FitGridHeight();   // before the first layout, or every item gets built
+        //                GridPanel.Children.Add(currentGridView);
+
+        //                if (!_anyGroupDisplayed) {
+        //                    GridPanel.Children.Add(new TextBlock {
+        //                        Text = Loc.T("PopupNoGroupMatch", _groupFilter),
+        //                        Margin = new Thickness(10),
+        //                        TextWrapping = TextWrapping.Wrap,
+        //                        HorizontalAlignment = HorizontalAlignment.Center,
+        //                        TextAlignment = TextAlignment.Center
+        //                    });
+        //                    this.AppWindow.Resize(new SizeInt32(250, 120));
+        //                }
+        //            }
+        //            StartBadgeRefresh();
+        //        }
 
 
         // A ScrollViewer offers unlimited height, so the GridView would build every item. In a full-height popup
@@ -1484,6 +1614,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
         // }
 
         private async Task<Action> InitializeWindow() {
+            Trace("init-start");
             var settings = await SettingsHelper.LoadSettingsAsync();
             int maxPathItems = 1;
             int maxColumns = 1;
@@ -1578,7 +1709,9 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
 
             var compositor = ElementCompositionPreview.GetElementVisual(MainGrid).Compositor;
+            Trace("before-commit");
             await compositor.RequestCommitAsync();
+            Trace("after-commit");
             NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
             if (dpiTargetPoint.HasValue)
                 NativeMethods.MoveWindowToMonitorOf(this.GetWindowHandle(), dpiTargetPoint.Value);
@@ -2054,7 +2187,6 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
         private TaskCompletionSource _windowShown = new();
         private Task _slideTask = Task.CompletedTask;   // done when the window slide is nearly finished
-
         private async Task LoadGridItems(Dictionary<string, PathData> pathsWithProperties) {
             // Fix: WshShell/IWshShortcut is a COM automation object. Reading it from a
             // Task.Run thread-pool thread (MTA, uninitialized apartment) intermittently
@@ -2090,6 +2222,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 }
             }
 
+            Trace("comments-done");   // new
             var items = await Task.Run(() => {
                 var result = new List<PopupItem>();
                 foreach (var pathEntry in pathsWithProperties) {
@@ -2123,52 +2256,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 return result;
             });
 
-            //private async Task LoadGridItems(Dictionary<string, PathData> pathsWithProperties) {
-            //    var items = await Task.Run(() => {
-            //        var result = new List<PopupItem>();
-            //        foreach (var pathEntry in pathsWithProperties) {
-            //            string path = pathEntry.Key;
-            //            PathData properties = pathEntry.Value;
-            //            string tooltip = !string.IsNullOrEmpty(properties.Tooltip)
-            //                ? properties.Tooltip : GetDisplayNameBackground(path);
-            //            string customIconPath = !string.IsNullOrEmpty(properties.Icon) ? properties.Icon : null;
-
-            //            var popupItem = new PopupItem {
-            //                Path = path,
-            //                Name = Path.GetFileNameWithoutExtension(path),
-            //                ToolTip = tooltip,
-            //                Icon = null,
-            //                Args = properties.Args ?? "",
-            //                IconPath = customIconPath,
-            //                CustomIconPath = customIconPath
-            //            };
-
-            //            if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) {
-            //                try {
-            //                    IWshShell shell = new WshShell();
-            //                    IWshShortcut shortcut = (IWshShortcut)shell.CreateShortcut(path);
-            //                    string comment = shortcut.Description;
-            //                    if (!string.IsNullOrEmpty(comment) &&
-            //                        comment.EndsWith("- AppGroup Shortcut", StringComparison.OrdinalIgnoreCase)) {
-            //                        popupItem.IsSubgroup = true;
-            //                        popupItem.SubgroupName = comment.Replace("- AppGroup Shortcut", "").Trim();
-            //                    }
-            //                }
-            //                catch (Exception ex) {
-            //                    Debug.WriteLine($"Failed to read shortcut comment: {ex.Message}");
-            //                }
-            //            }
-
-
-
-            //            result.Add(popupItem);
-            //        }
-            //        if (_sortMode == "Alphabetical")
-            //            result = result.OrderBy(i => i.ToolTip, StringComparer.OrdinalIgnoreCase).ToList();
-
-            //        return result;
-            //    });
-
+            Trace("items-built");   // new
             _windowShown = new TaskCompletionSource();
             var shown = _windowShown.Task;
             var loadToken = _iconLoadCts.Token;
@@ -2180,17 +2268,153 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 PopupItems.Add(item);
             }
 
+            Trace("items-added");   // new
             int total = items.Count;
             if (total == 0) {
                 GridPanel.Opacity = 1;
                 return;
             }
 
-
             _ = RevealGridAsync(shown, loadToken);
             foreach (var item in items)
-                _ = LoadIconAsync(item, item.Path, loadToken);
+                _ = Task.Run(() => LoadIconAsync(item, item.Path, loadToken));
         }
+        //private async Task LoadGridItems(Dictionary<string, PathData> pathsWithProperties) {
+        //    // Fix: WshShell/IWshShortcut is a COM automation object. Reading it from a
+        //    // Task.Run thread-pool thread (MTA, uninitialized apartment) intermittently
+        //    // fails, which silently left IsSubgroup=false and made nested-group icons
+        //    // launch as a regular app instead of opening the sub-popup. Read shortcut
+        //    // comments here on the calling (UI) thread instead, before handing off to
+        //    // Task.Run for the rest of the item-building work.
+        //    bool folderSupport = ExtensionManager.CanHandle("folder");
+        //    var subgroupInfo = new Dictionary<string, (bool isSubgroup, string subgroupName)>();
+        //    var folderInfo = new Dictionary<string, string>();
+        //    foreach (var path in pathsWithProperties.Keys) {
+        //        if (folderSupport && (Directory.Exists(path) || ShellPlaces.IsPlace(path))) { folderInfo[path] = path; continue; }
+        //        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) continue;
+        //        try {
+        //            // read again only when the .lnk file changes
+        //            var stamp = File.GetLastWriteTimeUtc(path);
+        //            if (!_commentCache.TryGetValue(path, out var cached) || cached.Stamp != stamp) {
+        //                IWshShell shell = new WshShell();
+        //                IWshShortcut shortcut = (IWshShortcut)shell.CreateShortcut(path);
+        //                cached = (stamp, shortcut.Description);
+        //                _commentCache[path] = cached;
+        //            }
+        //            // A shortcut to a folder is just a shortcut: it launches, it does not open the folder popup.
+        //            string comment = cached.Comment;
+        //            if (!string.IsNullOrEmpty(comment) &&
+        //                comment.EndsWith("- AppGroup Shortcut", StringComparison.OrdinalIgnoreCase)) {
+        //                subgroupInfo[path] = (true, comment.Replace("- AppGroup Shortcut", "").Trim());
+        //            }
+        //        }
+        //        catch (Exception ex) {
+        //            Debug.WriteLine($"Failed to read shortcut comment of {path}: {ex.Message}");
+        //            _commentCache[path] = (File.GetLastWriteTimeUtc(path), null);   // don't retry until the file changes
+        //        }
+        //    }
+
+        //    var items = await Task.Run(() => {
+        //        var result = new List<PopupItem>();
+        //        foreach (var pathEntry in pathsWithProperties) {
+        //            string path = pathEntry.Key;
+        //            PathData properties = pathEntry.Value;
+        //            string tooltip = !string.IsNullOrEmpty(properties.Tooltip)
+        //                ? properties.Tooltip : GetDisplayNameBackground(path);
+        //            string customIconPath = !string.IsNullOrEmpty(properties.Icon) ? properties.Icon : null;
+
+        //            var popupItem = new PopupItem {
+        //                Path = path,
+        //                Name = JsonConfigHelper.GetItemName(path),
+        //                ToolTip = tooltip,
+        //                TipText = _showTooltips ? tooltip : null,
+        //                Icon = null,
+        //                Args = properties.Args ?? "",
+        //                IconPath = customIconPath,
+        //                CustomIconPath = customIconPath
+        //            };
+
+        //            if (subgroupInfo.TryGetValue(path, out var info)) {
+        //                popupItem.IsSubgroup = info.isSubgroup;
+        //                popupItem.SubgroupName = info.subgroupName;
+        //            }
+        //            if (folderInfo.TryGetValue(path, out var fp)) { popupItem.IsFolder = true; popupItem.FolderPath = fp; }
+        //            result.Add(popupItem);
+        //        }
+        //        if (_sortMode == "Alphabetical")
+        //            result = result.OrderBy(i => i.ToolTip, StringComparer.OrdinalIgnoreCase).ToList();
+
+        //        return result;
+        //    });
+
+        //    //private async Task LoadGridItems(Dictionary<string, PathData> pathsWithProperties) {
+        //    //    var items = await Task.Run(() => {
+        //    //        var result = new List<PopupItem>();
+        //    //        foreach (var pathEntry in pathsWithProperties) {
+        //    //            string path = pathEntry.Key;
+        //    //            PathData properties = pathEntry.Value;
+        //    //            string tooltip = !string.IsNullOrEmpty(properties.Tooltip)
+        //    //                ? properties.Tooltip : GetDisplayNameBackground(path);
+        //    //            string customIconPath = !string.IsNullOrEmpty(properties.Icon) ? properties.Icon : null;
+
+        //    //            var popupItem = new PopupItem {
+        //    //                Path = path,
+        //    //                Name = Path.GetFileNameWithoutExtension(path),
+        //    //                ToolTip = tooltip,
+        //    //                Icon = null,
+        //    //                Args = properties.Args ?? "",
+        //    //                IconPath = customIconPath,
+        //    //                CustomIconPath = customIconPath
+        //    //            };
+
+        //    //            if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) {
+        //    //                try {
+        //    //                    IWshShell shell = new WshShell();
+        //    //                    IWshShortcut shortcut = (IWshShortcut)shell.CreateShortcut(path);
+        //    //                    string comment = shortcut.Description;
+        //    //                    if (!string.IsNullOrEmpty(comment) &&
+        //    //                        comment.EndsWith("- AppGroup Shortcut", StringComparison.OrdinalIgnoreCase)) {
+        //    //                        popupItem.IsSubgroup = true;
+        //    //                        popupItem.SubgroupName = comment.Replace("- AppGroup Shortcut", "").Trim();
+        //    //                    }
+        //    //                }
+        //    //                catch (Exception ex) {
+        //    //                    Debug.WriteLine($"Failed to read shortcut comment: {ex.Message}");
+        //    //                }
+        //    //            }
+
+
+
+        //    //            result.Add(popupItem);
+        //    //        }
+        //    //        if (_sortMode == "Alphabetical")
+        //    //            result = result.OrderBy(i => i.ToolTip, StringComparer.OrdinalIgnoreCase).ToList();
+
+        //    //        return result;
+        //    //    });
+
+        //    _windowShown = new TaskCompletionSource();
+        //    var shown = _windowShown.Task;
+        //    var loadToken = _iconLoadCts.Token;
+        //    var placeholder = GetOrCreatePlaceholder();
+
+        //    foreach (var item in items) {
+        //        if (loadToken.IsCancellationRequested) break;
+        //        item.Icon = _bitmapCache.TryGetValue(IconKey(item), out var c) ? c.Bmp : placeholder;
+        //        PopupItems.Add(item);
+        //    }
+
+        //    int total = items.Count;
+        //    if (total == 0) {
+        //        GridPanel.Opacity = 1;
+        //        return;
+        //    }
+
+
+        //    _ = RevealGridAsync(shown, loadToken);
+        //    foreach (var item in items)
+        //        _ = LoadIconAsync(item, item.Path, loadToken);
+        //}
 
         private async Task RevealGridAsync(Task shown, CancellationToken token) {
             await shown;
@@ -2666,9 +2890,15 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     layout = group.Layout ?? "Default",
                     iconSize = group.IconSize ?? "Normal",
                     canReorder = group.SortMode != "Alphabetical",
+                    showTooltips = group.ShowTooltips,
+                    showEditButton = group.ShowEditButton,
+                    showSearchButton = group.ShowSearchButton,
+                    searchPosition = group.SearchPosition,
                     items
                 };
             }
+
+            var root = _groups?.Values.FirstOrDefault(g => g.GroupName.Equals(_groupFilter, StringComparison.OrdinalIgnoreCase));
 
             return JsonSerializer.Serialize(new {
                 groups = built,
@@ -2676,7 +2906,17 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 contentSlide = settings.EnableContentSlideAnimation,
                 launchAll = settings.EnableLaunchAll,
                 accent = GetNestedAccent(),
-                main = new { iconSize = _iconSizeName, showLabels = _showLabels, labelSize = _labelSize, labelPosition = _labelPosition }
+                main = new {
+                    iconSize = _iconSizeName,
+                    showLabels = _showLabels,
+                    labelSize = _labelSize,
+                    labelPosition = _labelPosition,
+                    columns = root == null ? 0 : JsonConfigHelper.ResolveColumns(root.GroupCol, root.Path?.Count ?? 0),   // 0 = unknown
+                    showHeader = root?.GroupHeader ?? false,
+                    headerPosition = root?.HeaderPosition,
+                    layout = root?.Layout,
+                    sortMode = root?.SortMode
+                }
             });
         }
         private static Style _gridItemStyle;
@@ -3154,7 +3394,11 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     columns = JsonConfigHelper.ResolveColumns(group.GroupCol, group.Path.Count),
                     showHeader = group.GroupHeader,
                     headerPosition = group.HeaderPosition ?? "Top",
-                    layout = group.Layout ?? "Default"
+                    layout = group.Layout ?? "Default",
+                    showTooltips = group.ShowTooltips,
+                    showEditButton = group.ShowEditButton,
+                    showSearchButton = group.ShowSearchButton,
+                    searchPosition = group.SearchPosition
                 }
                 : new {
                     iconSize = root._iconSizeName,
@@ -3164,7 +3408,11 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     columns = root._currentColumns,
                     showHeader = false,
                     headerPosition = "Top",
-                    layout = "Default"
+                    layout = "Default",
+                    showTooltips = true,
+                    showEditButton = true,
+                    showSearchButton = true,
+                    searchPosition = "Header"
                 };
             return JsonSerializer.Serialize(new { main, root = group?.GroupName });   // root: the main group this chain was opened from (null on Home)
         }

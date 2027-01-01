@@ -233,6 +233,8 @@ namespace AppGroup {
             _previewFg = new SolidColorBrush(dark ? Color.FromArgb(0xFF, 255, 255, 255) : Color.FromArgb(0xE4, 0, 0, 0));
             PreviewHeaderText.Foreground = _previewFg;
             PreviewHeaderIcon.Foreground = _previewFg;
+            PreviewHeaderSearchIcon.Foreground = _previewFg;
+            PreviewSearchText.Foreground = _previewFg;
         }
 
         // ───────────── preview ─────────────
@@ -250,6 +252,10 @@ namespace AppGroup {
             int labelSize = int.TryParse(LabelSizeComboBox.SelectedItem?.ToString(), out int ls) ? ls : DEFAULT_LABEL_SIZE;
             bool horizontal = showLabels && TagOf(LabelPositionComboBox, DEFAULT_LABEL_POSITION) == "Right";
             var m = IconMetrics.For(TagOf(IconSizeComboBox));
+            string searchSide = TagOf(SearchPositionComboBox, "Bottom");
+            bool searchOpen = PreviewSearchSwitch.IsOn;
+            bool searchInHeader = searchOpen && header && searchSide == (headerTop ? "Top" : "Bottom");
+            bool searchRow = searchOpen && !searchInHeader;
 
             ApplyPreviewBackground(out bool isDark);
 
@@ -276,28 +282,58 @@ namespace AppGroup {
             double scale = XamlRoot?.RasterizationScale ?? 1.0;
             double px = 1.0 / scale;
 
+            // an open search widens a narrow header-less popup, and the items rewrap
+            if (searchRow && !header && dynW + 30 * px < 160) {
+                cols = Math.Max(cols, 160 / slotW);
+                rows = (int)Math.Ceiling((double)items.Count / cols);
+                dynW = 160 - (int)(30 * px);
+            }
             double width = dynW + 30 * px;
             double height = rows * slotH + (header ? 40 * px : 0) + 20 * px + (card ? 15 * px : 0);
+            if (searchRow && !header) height += 38;   // with a header, the search row just takes its place
             double maxHeight = DisplayArea.Primary.WorkArea.Height / scale - 30 * px;   // popup caps at the work area
             height = Math.Min(height, maxHeight);
             AnimatePreviewSize(width, height);
 
             // ── layout: PopupWindow.ApplyGroupLayout / CreateDynamicContent ──
-            PreviewHeader.Visibility = header ? Visibility.Visible : Visibility.Collapsed;
+            PreviewHeader.Visibility = header && !searchRow ? Visibility.Visible : Visibility.Collapsed;
             PreviewHeaderText.Text = string.IsNullOrWhiteSpace(GroupNameTextBox.Text) ? Loc.T("EditDlgGroupName") : GroupNameTextBox.Text.Trim();
-            PreviewHeaderEdit.Padding = new Thickness(card ? 10 : 7);
-            PreviewHeaderEdit.Opacity = ShowEditButtonSwitch.IsOn ? 1 : 0;   // hidden, not collapsed: same as the popup, the header keeps its height
+            PreviewHeaderEdit.Padding = PreviewHeaderSearch.Padding = new Thickness(card ? 10 : 7);
+            PreviewHeaderSearch.Opacity = ShowSearchButtonSwitch.IsOn && !searchInHeader ? 1 : 0;
+            PreviewHeaderEdit.Opacity = ShowEditButtonSwitch.IsOn && !searchInHeader ? 1 : 0;   // hidden, not collapsed: same as the popup, the header keeps its height
             PreviewHeader.Margin = headerTop
                 ? (card ? new Thickness(15, 5, 5, 5) : new Thickness(10, 5, 5, -5))
                 : (card ? new Thickness(15, 1, 5, 5) : new Thickness(10, -5, 5, 5));
 
-            Grid.SetRow(PreviewScroll, headerTop ? 1 : 0);
-            Grid.SetRow(PreviewHeader, headerTop ? 0 : 1);
-            PreviewRoot.RowDefinitions[0].Height = headerTop ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
-            PreviewRoot.RowDefinitions[1].Height = headerTop ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+            // rows: 0 search (top), 1-2 header and items, 3 search (bottom)
+            Grid.SetRow(PreviewScroll, headerTop ? 2 : 1);
+            Grid.SetRow(PreviewHeader, headerTop ? 1 : 2);
+            PreviewRoot.RowDefinitions[1].Height = headerTop ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+            PreviewRoot.RowDefinitions[2].Height = headerTop ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+
+            PreviewHeaderText.Opacity = searchInHeader ? 0 : 1;
+            PreviewSearchBox.Visibility = searchOpen ? Visibility.Visible : Visibility.Collapsed;
+            PreviewSearchText.Text = Loc.T("EditDlgSearch");
+            // inside the header it shares the header's cell and covers the title and buttons
+            var searchParent = searchInHeader ? PreviewHeader : PreviewRoot;
+            if (PreviewSearchBox.Parent != searchParent) {
+                (PreviewSearchBox.Parent as Panel)?.Children.Remove(PreviewSearchBox);
+                searchParent.Children.Add(PreviewSearchBox);
+            }
+            Grid.SetColumnSpan(PreviewSearchBox, searchInHeader ? 3 : 1);
+            Grid.SetRow(PreviewSearchBox, searchInHeader ? 0 : searchSide == "Top" ? 0 : 3);
+            double headerTotal = card ? 39 : 27;   // the same on both sides, like the popup
+            double rowSpace = header ? Math.Max(0, headerTotal - 28) / 2 : 5;
+            PreviewSearchBox.Margin = searchInHeader
+                ? new Thickness(5 - PreviewHeader.Margin.Left, 0, 5 - PreviewHeader.Margin.Right, 0)
+                : new Thickness(5, rowSpace, 5, rowSpace);
+
             PreviewScroll.Margin = !header ? new Thickness(0, 5, 0, 5)
                 : headerTop ? new Thickness(0)
                 : new Thickness(0, 0, 0, 5);
+
+            if (header && searchRow && !headerTop)   // same as the popup: no margin where the header was
+                PreviewScroll.Margin = new Thickness(0);
 
             if (card) {   // PopupWindow.ApplyCardBrush
                 PreviewScroll.Background = new SolidColorBrush(isDark ? Color.FromArgb(13, 255, 255, 255) : Color.FromArgb(179, 255, 255, 255));

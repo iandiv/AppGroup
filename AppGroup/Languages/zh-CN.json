@@ -249,7 +249,7 @@
   "EditDlgNeedIcon": "请选择图标。",
   "EditDlgNameExists": "已存在同名分组。",
   "EditDlgImportant": "重要",
-  "EditDlgRenameNote": "重命名分组后，需要使用“强制更新任务栏”或重新固定到任务栏。",
+  "EditDlgRenameNote": "重命名后，任务栏上固定的图标会自动更新。如果更改未显示，请重启任务栏或重新固定该分组。",
   "EditDlgExtractFailed": "无法从 EXE 文件中提取图标。",
   "EditDlgConvertPngFailed": "无法将提取的 PNG 转换为 ICO 格式。",
   "EditDlgConvertImgFailed": "无法将图像转换为 ICO 格式。",

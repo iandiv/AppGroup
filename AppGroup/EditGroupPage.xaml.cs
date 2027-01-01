@@ -255,6 +255,7 @@ namespace AppGroup {
         public record EditGroupNavArgs(MainWindow Owner, int GroupId, bool FromHome = false);
         public EditGroupPage() {
             this.InitializeComponent();
+            RenameInfoBar.Message = Loc.T("EditDlgRenameNote");
             _ = GetStoreAppsCachedAsync();
             _ = GetLocalAppsCachedAsync();
             _ = GetAumidMapAsync();
@@ -738,6 +739,7 @@ namespace AppGroup {
             GroupHeader.IsEnabled = !lockHeader;
             HeaderPanel.Opacity = lockHeader ? 0.5 : 1.0;
             EnforceLayoutConstraints();
+            UpdateSearchOptions();
             UpdateCustomizePreview();
         }
         private sealed record AppEntry(string Name, string? Path, string? Aumid, string Source);
@@ -1431,7 +1433,17 @@ namespace AppGroup {
             ShowEditButtonSwitch.IsEnabled = GroupHeader.IsOn;
             ShowEditButtonPanel.Opacity = GroupHeader.IsOn ? 1.0 : 0.5;
             EnforceLayoutConstraints();
+            UpdateSearchOptions();
             UpdateCustomizePreview();
+        }
+
+        private void SearchOption_Toggled(object sender, RoutedEventArgs e) => UpdateCustomizePreview();
+
+        // The search button lives in the header
+        private void UpdateSearchOptions() {
+            bool header = GroupHeader.IsEnabled && GroupHeader.IsOn;
+            ShowSearchButtonSwitch.IsEnabled = header;
+            ShowSearchButtonPanel.Opacity = header ? 1.0 : 0.5;
         }
 
         private void ShowEditButtonSwitch_Toggled(object sender, RoutedEventArgs e) => UpdateCustomizePreview();
@@ -1493,6 +1505,8 @@ namespace AppGroup {
                         bool openDirectly = groupNode["openDirectly"]?.GetValue<bool>() ?? true;
                         bool showTooltips = groupNode["showTooltips"]?.GetValue<bool>() ?? true;
                         bool showEditButton = groupNode["showEditButton"]?.GetValue<bool>() ?? true;
+                        string searchPosition = groupNode["searchPosition"]?.GetValue<string>();
+                        bool showSearchButton = groupNode["showSearchButton"]?.GetValue<bool>() ?? true;
                         // guard File.Copy — only copy if the icon file actually exists
                         string resolvedTempIcon = null;
                         if (!string.IsNullOrEmpty(groupIcon) && File.Exists(groupIcon)) {
@@ -1542,6 +1556,10 @@ namespace AppGroup {
                             OpenDirectlySwitch.IsOn = openDirectly;
                             ShowTooltipsSwitch.IsOn = showTooltips;
                             ShowEditButtonSwitch.IsOn = showEditButton;
+                            // unset (or the old "Header" value): same side as the header
+                            SelectByTag(SearchPositionComboBox, searchPosition is "Top" or "Bottom" ? searchPosition : headerPosition);
+                            ShowSearchButtonSwitch.IsOn = showSearchButton;
+                            UpdateSearchOptions();
                             // clear ExeFiles before adding on reload to avoid accumulation
                             ExeFiles.Clear();
                         });
@@ -1653,6 +1671,10 @@ namespace AppGroup {
                 OpenDirectlySwitch.IsOn = true;
                 ShowTooltipsSwitch.IsOn = true;
                 ShowEditButtonSwitch.IsOn = true;
+                ShowSearchButtonSwitch.IsOn = true;
+                PreviewSearchSwitch.IsOn = false;
+                SelectByTag(SearchPositionComboBox, "Bottom");
+                UpdateSearchOptions();
                 IconPreviewImage.Source = new BitmapImage(new Uri("ms-appx:///default_preview.png"));
                 ApplicationCount.Text = string.Empty;
                 ExeFiles.Clear();
@@ -2216,6 +2238,7 @@ namespace AppGroup {
                 RenameInfoBar.IsOpen = !string.IsNullOrEmpty(GroupNameTextBox.Text)
                     && !string.IsNullOrEmpty(oldGroupName)
                     && oldGroupName != newGroupName;
+                UpdateNamePen();   // keep the pen next to the name, also when it is set from code
             }
         }
 
@@ -2250,8 +2273,12 @@ namespace AppGroup {
                 string oldGroupName = GetOldGroupName();
                 string oldGroupFolder = Path.Combine(groupsFolder, oldGroupName);
 
-                if (!string.IsNullOrEmpty(oldGroupName) && Directory.Exists(oldGroupFolder) && oldGroupName != newGroupName) {
-                    Directory.Delete(oldGroupFolder, true);
+                bool renamed = !string.IsNullOrEmpty(oldGroupName) && oldGroupName != newGroupName;
+                if (renamed && Directory.Exists(oldGroupFolder)) {
+                    // A pinned icon still points into this folder, so it is deleted only after the pin is updated.
+                    // A change of letter case is the same folder on disk: clear it now, as before.
+                    if (oldGroupName.Equals(newGroupName, StringComparison.OrdinalIgnoreCase))
+                        Directory.Delete(oldGroupFolder, true);
                     await ShowDialog(Loc.T("EditDlgImportant"), Loc.T("EditDlgRenameNote"));
                 }
 
@@ -2311,6 +2338,18 @@ namespace AppGroup {
                 if (isPinned) {
                     await TaskbarManager.UpdateTaskbarShortcutIcon(oldGroupName ?? newGroupName, newGroupName, icoFilePath);
                     TaskbarManager.TryRefreshTaskbarWithoutRestartAsync();
+                    if (renamed) {
+                        // The first pass also renames the pinned .lnk and the taskbar shows a blank icon.
+                        // Once that has settled, a second update restores it (what saving again did).
+                        await Task.Delay(800);
+                        await TaskbarManager.UpdateTaskbarShortcutIcon(newGroupName, icoFilePath);
+                        TaskbarManager.TryRefreshTaskbarWithoutRestartAsync();
+                    }
+                }
+                if (renamed && Directory.Exists(oldGroupFolder)
+                    && !oldGroupName.Equals(newGroupName, StringComparison.OrdinalIgnoreCase)) {
+                    try { Directory.Delete(oldGroupFolder, true); }
+                    catch (Exception ex) { Debug.WriteLine($"Old group folder not removed: {ex.Message}"); }
                 }
 
                 bool groupHeader = GroupHeader.IsEnabled ? GroupHeader.IsOn : false;
@@ -2330,10 +2369,19 @@ namespace AppGroup {
        JsonConfigHelper.GetDefaultConfigPath(),
        GroupId, newGroupName, groupHeader, icoFilePath, groupCol,
        showLabels, labelSize, labelPosition, headerPosition, layout, _legacyShowOnTray, sortMode, paths, openDirectly: OpenDirectlySwitch.IsOn,
-       iconSize: iconSize, showTooltips: ShowTooltipsSwitch.IsOn, showEditButton: ShowEditButtonSwitch.IsOn);
+       iconSize: iconSize, showTooltips: ShowTooltipsSwitch.IsOn, showEditButton: ShowEditButtonSwitch.IsOn,
+       searchPosition: TagOf(SearchPositionComboBox, "Bottom"), showSearchButton: ShowSearchButtonSwitch.IsOn);
                     SaveExtensionValues();   // stores the extension fields, then tells the extensions
                     CleanupUnusedCopies();
-                    Program.SyncGroupJumpLists();   // so a newly pinned icon already has its jump list
+                    // so a newly pinned icon already has its jump list; off the UI thread so going Home doesn't stall
+                    var jumpLists = new Thread(() => {
+                        var sw = Stopwatch.StartNew();
+                        try { Program.SyncGroupJumpLists(); }
+                        catch (Exception ex) { Debug.WriteLine($"Jump list sync: {ex.Message}"); }
+                        Debug.WriteLine($"Jump list sync took {sw.ElapsedMilliseconds} ms");
+                    });
+                    jumpLists.SetApartmentState(ApartmentState.STA);   // shell COM wants STA
+                    jumpLists.Start();
                     // clean up the field-level tempIcon
                     if (!string.IsNullOrEmpty(tempIcon) && File.Exists(tempIcon)) {
                         try { File.Delete(tempIcon); }

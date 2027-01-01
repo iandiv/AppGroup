@@ -249,7 +249,7 @@
   "EditDlgNeedIcon": "Sélectionnez une icône.",
   "EditDlgNameExists": "Un groupe portant ce nom existe déjà.",
   "EditDlgImportant": "Important",
-  "EditDlgRenameNote": "Renommer un groupe nécessite « Forcer la mise à jour de la barre des tâches » ou un nouvel épinglage à la barre des tâches.",
+  "EditDlgRenameNote": "Les icônes épinglées à la barre des tâches sont mises à jour automatiquement après le changement de nom. Si la modification n’apparaît pas, redémarrez la barre des tâches ou épinglez à nouveau le groupe.",
   "EditDlgExtractFailed": "Échec de l’extraction de l’icône du fichier EXE.",
   "EditDlgConvertPngFailed": "Échec de la conversion du PNG extrait au format ICO.",
   "EditDlgConvertImgFailed": "Échec de la conversion de l’image au format ICO.",

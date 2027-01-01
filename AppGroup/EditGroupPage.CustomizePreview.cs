@@ -316,8 +316,9 @@ namespace AppGroup {
             PreviewSearchText.Text = Loc.T("EditDlgSearch");
             // inside the header it shares the header's cell and covers the title and buttons
             var searchParent = searchInHeader ? PreviewHeader : PreviewRoot;
-            if (PreviewSearchBox.Parent != searchParent) {
-                (PreviewSearchBox.Parent as Panel)?.Children.Remove(PreviewSearchBox);
+            if (!searchParent.Children.Contains(PreviewSearchBox)) {   // Parent can be null before the dialog is shown
+                PreviewHeader.Children.Remove(PreviewSearchBox);
+                PreviewRoot.Children.Remove(PreviewSearchBox);
                 searchParent.Children.Add(PreviewSearchBox);
             }
             Grid.SetColumnSpan(PreviewSearchBox, searchInHeader ? 3 : 1);

@@ -16,6 +16,18 @@ namespace AppGroup {
             // adds scoop\shims to the user PATH). Children inherit this process's PATH.
             RefreshPathFromRegistry();
 
+            // Folders must not go through the hidden cmd.exe: Explorer inherits the
+            // hidden show state and the folder window disappears (issue #174).
+            if (Directory.Exists(path)) {
+                Process.Start(new ProcessStartInfo {
+                    FileName = "explorer.exe",
+                    Arguments = $"\"{path}\"",
+                    UseShellExecute = true,
+                    WindowStyle = ProcessWindowStyle.Normal
+                })?.Close();
+                return;
+            }
+
             string? workingDirectory = Path.GetDirectoryName(path);
 
             var psi = new ProcessStartInfo {

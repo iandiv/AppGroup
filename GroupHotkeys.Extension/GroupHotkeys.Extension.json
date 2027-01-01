@@ -2,9 +2,17 @@
   "id": "GroupHotkeys",
   "name": "Group Hotkeys",
   "description": "Open a group with a global keyboard shortcut",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "IanDiv",
   "changelog": [
+    {
+      "version": "1.0.1",
+      "date": "2026-12-30",
+      "changes": [
+        "Ctrl+F is now reserved for search in the popup and can no longer be assigned to a group",
+        "A group already set to Ctrl+F is no longer registered; its Hotkey tab explains why so you can choose another shortcut"
+      ]
+    },
     {
       "version": "1.0.0",
       "date": "2026-11-26",

@@ -55,7 +55,10 @@ internal static class FolderTabElement
         "<Border x:Name='Popup' CornerRadius='8' BorderThickness='1'>" +
         "<Grid x:Name='PopupRoot'><Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='*'/></Grid.RowDefinitions>" +
         "<Grid x:Name='Header' Visibility='Collapsed'>" +
-        "<TextBlock x:Name='HeaderText' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'/></Grid>" +
+        "<Grid.ColumnDefinitions><ColumnDefinition Width='*'/><ColumnDefinition Width='Auto'/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>" +
+        "<TextBlock x:Name='HeaderText' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'/>" +
+        "<FontIcon x:Name='HeaderSearch' Grid.Column='1' Glyph='&#xE721;' FontSize='13' Margin='7,0' VerticalAlignment='Center'/>" +
+        "<FontIcon x:Name='HeaderEdit' Grid.Column='2' Glyph='&#xE70F;' FontSize='13' Margin='7,0' VerticalAlignment='Center'/></Grid>" +
         "<Border x:Name='Body' Grid.Row='1'><Grid x:Name='Cells' HorizontalAlignment='Center' VerticalAlignment='Center'/></Border>" +
         "</Grid></Border></Viewbox></Grid></Border>";
 
@@ -321,6 +324,10 @@ internal static class FolderTabElement
         var labels = Toggle(true);
         var size = Combo(LabelSizes, "12");
         var pos = Combo(LabelPositions, "Right");
+        var editButton = Toggle(true);
+        var searchPos = Combo(HeaderPositions, "Bottom");
+        var searchButton = Toggle(true);
+        var tooltips = Toggle(true);
         var applyAll = Toggle(looks.ContainsKey(FolderGroups.AllKey));   // one shared look for every folder in the group
 
         // Preview of the selected folder's popup (shown in "custom" mode only).
@@ -329,6 +336,8 @@ internal static class FolderTabElement
         var wallpaper = (Image)pane.FindName("Wallpaper");
         var hdr = (Grid)pane.FindName("Header");
         var hdrText = (TextBlock)pane.FindName("HeaderText");
+        var hdrSearch = (FontIcon)pane.FindName("HeaderSearch");
+        var hdrEdit = (FontIcon)pane.FindName("HeaderEdit");
         var popupRoot = (Grid)pane.FindName("PopupRoot");
         var bodyBox = (Border)pane.FindName("Body");
         var cells = (Grid)pane.FindName("Cells");
@@ -364,12 +373,19 @@ internal static class FolderTabElement
         custom.Children.Add(Card("Title", header));
         var headerPosCard = Card("Position", headerPos);
         custom.Children.Add(headerPosCard);
+        var editCard = Card("Edit button", editButton);
+        custom.Children.Add(editCard);
+        custom.Children.Add(Heading("Search"));
+        custom.Children.Add(Card("Position", searchPos));
+        var searchCard = Card("Show search button", searchButton);
+        custom.Children.Add(searchCard);
         custom.Children.Add(Heading("Label"));
         custom.Children.Add(Card("Show", labels));
         var sizeCard = Card("Size", size);
         var posCard = Card("Position", pos);
         custom.Children.Add(sizeCard);
         custom.Children.Add(posCard);
+        custom.Children.Add(Card("Tooltips", tooltips));
         list.Children.Add(custom);
         var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
@@ -468,6 +484,8 @@ internal static class FolderTabElement
             Place();
             layoutCard.Opacity = headerPosCard.Opacity = header.IsOn ? 1.0 : 0.5;
             layout.IsEnabled = headerPos.IsEnabled = header.IsOn;
+            editCard.Opacity = searchCard.Opacity = header.IsOn ? 1.0 : 0.5;   // both buttons sit in the header
+            editButton.IsEnabled = searchButton.IsEnabled = header.IsOn;
             sizeCard.Opacity = posCard.Opacity = labels.IsOn ? 1.0 : 0.5;
             size.IsEnabled = pos.IsEnabled = labels.IsOn;
             FitHeight();
@@ -518,6 +536,7 @@ internal static class FolderTabElement
             // TextFillColorPrimary: Dark=#FFFFFFFF, Light=#E4000000
             fg = new SolidColorBrush(isDark ? Windows.UI.Color.FromArgb(0xFF, 255, 255, 255) : Windows.UI.Color.FromArgb(0xE4, 0, 0, 0));
             hdrText.Foreground = fg;
+            hdrSearch.Foreground = hdrEdit.Foreground = fg;
             var tint = light ? Windows.UI.Color.FromArgb(0xFF, 0xF3, 0xF3, 0xF3) : Windows.UI.Color.FromArgb(0xFF, 0x2C, 0x2C, 0x2C);
             popup.Background = new AcrylicBrush { TintColor = tint, TintOpacity = 0.6, FallbackColor = Windows.UI.Color.FromArgb(0xD8, tint.R, tint.G, tint.B) };
             popup.BorderBrush = new SolidColorBrush(light ? Windows.UI.Color.FromArgb(0x26, 0, 0, 0) : Windows.UI.Color.FromArgb(0x33, 255, 255, 255));
@@ -605,6 +624,8 @@ internal static class FolderTabElement
             hdr.Visibility = showHeader ? Visibility.Visible : Visibility.Collapsed;
             hdrText.Text = FolderName(folderPath);
             hdrText.FontSize = Math.Max(12, look.LabelSize);
+            hdrEdit.Opacity = s.ShowEditButton ? 1 : 0;
+            hdrSearch.Opacity = s.ShowSearchButton ? 1 : 0;
             hdr.Height = look.HeaderHeight;
             hdr.Padding = card ? new Thickness(15, 0, 8, 0) : new Thickness(10, 0, 8, 0);   // as the main popup
             Grid.SetRow(bodyBox, top ? 1 : 0);
@@ -703,6 +724,10 @@ internal static class FolderTabElement
             header.IsOn = s.ShowHeader;
             headerPos.SelectedItem = HeaderPositions.Contains(s.HeaderPosition) ? s.HeaderPosition : "Top";
             labels.IsOn = s.ShowLabels;
+            editButton.IsOn = s.ShowEditButton;
+            searchButton.IsOn = s.ShowSearchButton;
+            tooltips.IsOn = s.ShowTooltips;
+            searchPos.SelectedItem = s.SearchPosition is "Top" or "Bottom" ? s.SearchPosition : headerPos.SelectedItem;
             size.SelectedItem = LabelSizes.Contains(s.LabelSize.ToString()) ? s.LabelSize.ToString() : "12";
             pos.SelectedItem = LabelPositions.Contains(s.LabelPosition) ? s.LabelPosition : "Right";
             Refresh();
@@ -723,6 +748,10 @@ internal static class FolderTabElement
             s.Layout = header.IsOn ? layout.SelectedItem as string ?? "Default" : "Default";
             s.SortMode = sort.SelectedItem as string ?? FolderSort.Default;
             s.ShowLabels = labels.IsOn;
+            s.ShowEditButton = editButton.IsOn;
+            s.ShowSearchButton = searchButton.IsOn;
+            s.ShowTooltips = tooltips.IsOn;
+            s.SearchPosition = searchPos.SelectedItem as string;
             s.LabelSize = int.TryParse(size.SelectedItem as string, out int v) ? v : 12;
             s.LabelPosition = pos.SelectedItem as string ?? "Right";
             Refresh();
@@ -731,8 +760,9 @@ internal static class FolderTabElement
             commit();
         }
 
-        foreach (var cb in new[] { mode, columns, icon, layout, sort, headerPos, size, pos }) cb.SelectionChanged += (_, _) => Changed();
+        foreach (var cb in new[] { mode, columns, icon, layout, sort, headerPos, searchPos, size, pos }) cb.SelectionChanged += (_, _) => Changed();
         header.Toggled += (_, _) => Changed();
+        foreach (var t in new[] { editButton, searchButton, tooltips }) t.Toggled += (_, _) => Changed();
         labels.Toggled += (_, _) => Changed();
         applyAll.Toggled += (_, _) =>
         {

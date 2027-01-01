@@ -19,5 +19,9 @@
         public bool? ShowHeader { get; set; }
         public string HeaderPosition { get; set; }  // Top | Bottom
         public string Layout { get; set; }          // Default | Card
+        public bool? ShowTooltips { get; set; }
+        public bool? ShowEditButton { get; set; }
+        public bool? ShowSearchButton { get; set; }
+        public string SearchPosition { get; set; }  // Top | Bottom, else the header's side
     }
 }

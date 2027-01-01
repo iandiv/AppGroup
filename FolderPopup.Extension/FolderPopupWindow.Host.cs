@@ -174,6 +174,7 @@ namespace FolderPopup
             catch { }
 
             if (seq != _showSeq || !NativeMethods.IsWindowVisible(_hwnd)) return;   // closed or replaced meanwhile: leave it hidden
+            DwmAcrylic.Refresh(_hwnd);
             cloak = 0;
             NativeMethods.DwmSetWindowAttribute(_hwnd, 13, ref cloak, sizeof(int));
             _hasBeenShown = true;
@@ -183,7 +184,7 @@ namespace FolderPopup
             // main popup later raises its Activated event and closes this window with the others.
             // AppGroup's focus timer is already running at this point (see OpenFolderPopup).
             Activate();
-            NativeMethods.SetForegroundWindow(_hwnd);
+            PopupSearch.TakeFocus(this, MainGrid);
         }
 
         public void CloseAll()
@@ -192,6 +193,7 @@ namespace FolderPopup
             _hostCursor = null;
             _hoverTimer?.Stop(); _hoverTimer = null; _pendingHoverEntry = null;
             CloseChildRecursive();
+            _search.Reset();
             FolderGridView.SelectedItem = null;
             StopEntranceStoryboard();
             NativeMethods.ShowWindow(_hwnd, NativeMethods.SW_HIDE);

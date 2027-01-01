@@ -45,7 +45,7 @@ namespace FolderPopup
         // The chevron only fits the Right-label layout; elsewhere a folder is recognized by its icon.
         public Visibility ChevronVisibility => IsFolder && Right ? Visibility.Visible : Visibility.Collapsed;
         // Without labels the name is only available as a tooltip
-        public object ToolTipText => Appearance.ShowLabels ? null : Name;
+        public object ToolTipText => Appearance.ShowLabels || !Appearance.ShowTooltips ? null : Name;
 
         private BitmapImage _icon;
         public BitmapImage Icon

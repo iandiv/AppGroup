@@ -190,8 +190,8 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
     {
         private const string Tag = "AppGroupSubgroup";   // must match PopupWindow in AppGroup
         private IUIAutomationElement? _current;
-        private IUIAutomationElement? _opened;   // clicking it again would close its popup
-        private HWND _openedIn;
+        // Subgroups opened by hover, outermost first. Clicking an open one again would close it.
+        private readonly List<(IUIAutomationElement Item, HWND Window)> _opened = new();
         private long _since;
         public bool Fired;
 
@@ -199,7 +199,8 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
 
         public void Update(IUIAutomation uia, System.Drawing.Point pt, int delayMs, CancellationToken ct)
         {
-            if (_opened != null && !PInvoke.IsWindowVisible(_openedIn)) _opened = null;   // popup closed: start over
+            // forget what was opened from a popup that has closed since
+            _opened.RemoveAll(o => !PInvoke.IsWindowVisible(o.Window));
 
             var item = Find(uia, pt);
             if (item == null) { _current = null; return; }
@@ -212,9 +213,12 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
             }
             if (Fired || Environment.TickCount64 - _since < delayMs || ct.IsCancellationRequested) return;
             Fired = true;
-            if (_opened != null && uia.CompareElements(_opened, item)) return;
-            _opened = item;
-            _openedIn = PInvoke.GetAncestor(PInvoke.WindowFromPoint(pt), GET_ANCESTOR_FLAGS.GA_ROOT);
+            if (_opened.Exists(o => uia.CompareElements(o.Item, item))) return;
+            var window = PInvoke.GetAncestor(PInvoke.WindowFromPoint(pt), GET_ANCESTOR_FLAGS.GA_ROOT);
+            // another subgroup in the same popup replaces the one opened there and everything under it
+            int level = _opened.FindIndex(o => o.Window == window);
+            if (level >= 0) _opened.RemoveRange(level, _opened.Count - level);
+            _opened.Add((item, window));
             ClickAtCursor();
         }
 

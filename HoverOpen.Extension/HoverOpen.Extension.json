@@ -9,7 +9,7 @@
       "version": "1.0.3",
       "date": "2027-01-02",
       "changes": [
-        "Opens a subgroup when the cursor rests on its icon inside a group popup (needs an AppGroup version that marks subgroup icons)"
+        "Opens a subgroup when the cursor rests on its icon inside a group popup or nested popup (needs an AppGroup version that marks subgroup icons)"
       ]
     },
     {

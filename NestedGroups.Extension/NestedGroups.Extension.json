@@ -10,6 +10,7 @@
       "date": "2027-01-02",
       "changes": [
         "Sub groups have an arrow mark on their icon",
+        "Hover to Open also works on sub groups inside a nested popup",
         "Icons shrink while pressed, like the Windows 11 taskbar"
       ]
     },

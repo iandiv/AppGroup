@@ -318,6 +318,9 @@ namespace NestedGroups
             _gridView.DragItemsCompleted += GridView_DragItemsCompleted;
             _gridView.ItemClick += GridView_ItemClick;
             HookPressAnimation(_gridView);
+            // tag sub group items so the Hover Open extension can find them; set on every reuse of a container
+            _gridView.ContainerContentChanging += (_, e) => Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(
+                e.ItemContainer, e.Item is NestedItem { Kind: "group" } ? "AppGroupSubgroup" : "");
 
             _placeholder ??= new BitmapImage();
             // Same key the host sorts by (the tooltip), so the order matches the Group tab.

@@ -104,6 +104,7 @@ namespace NestedGroups
         public string TipText { get; set; }   // null when the group has tooltips off
         public string Args { get; set; }
         public string Kind { get; set; }
+        public Visibility SubgroupVisibility => Kind == "group" ? Visibility.Visible : Visibility.Collapsed;
         public string Target { get; set; }
         public string IconPath { get; set; }
         private BitmapImage _icon;

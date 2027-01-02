@@ -317,6 +317,7 @@ namespace NestedGroups
             _gridView.RightTapped += GridView_RightTapped;
             _gridView.DragItemsCompleted += GridView_DragItemsCompleted;
             _gridView.ItemClick += GridView_ItemClick;
+            HookPressAnimation(_gridView);
 
             _placeholder ??= new BitmapImage();
             // Same key the host sorts by (the tooltip), so the order matches the Group tab.
@@ -404,6 +405,11 @@ namespace NestedGroups
             // no blue bar. The negative margin stretches it over the whole cell (BUTTON_MARGIN on every side).
             string hot = @"<Border Visibility=""{Binding HotVisibility}"" CornerRadius=""5"" Margin=""-" + BUTTON_MARGIN + @""" Background=""{ThemeResource SubtleFillColorSecondaryBrush}"" IsHitTestVisible=""False""/>";
 
+            // Arrow chip on the icon's bottom-right corner: marks an item that opens a sub group (same as the main popup).
+            string chip = @"<Border Width=""13"" Height=""13"" CornerRadius=""4"" HorizontalAlignment=""Right"" VerticalAlignment=""Bottom""
+ Margin=""0,0,-4,-3"" IsHitTestVisible=""False"" Visibility=""{Binding SubgroupVisibility}"" Background=""{ThemeResource AccentFillColorDefaultBrush}"">
+ <FontIcon Glyph=""&#xE76C;"" FontSize=""8"" Foreground=""{ThemeResource TextOnAccentFillColorPrimaryBrush}""/></Border>";
+
             if (horiz)
             {
                 w = m.WidthH + BUTTON_MARGIN * 2; h = m.HeightH + BUTTON_MARGIN * 2; align = "Left";
@@ -411,7 +417,10 @@ namespace NestedGroups
 <Grid Width=""{m.WidthH}"" Height=""{m.HeightH}"" Background=""Transparent"" ToolTipService.ToolTip=""{{Binding TipText}}"">
  {hot}
  <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"" HorizontalAlignment=""Left"">
-  <Image Source=""{{Binding Icon}}"" Width=""{m.Icon}"" Height=""{m.Icon}"" Stretch=""Uniform"" VerticalAlignment=""Center"" Margin=""8,0,8,0"" />
+  <Grid Width=""{m.Icon}"" Height=""{m.Icon}"" VerticalAlignment=""Center"" Margin=""8,0,8,0"">
+   <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+   {chip}
+  </Grid>
   <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fs}"" TextTrimming=""CharacterEllipsis"" VerticalAlignment=""Center"" Margin=""5,0,0,0"" MaxWidth=""{m.WidthH - m.Icon - 12 - 6}"" Opacity=""0.9"" />
  </StackPanel></Grid></DataTemplate>";
             }
@@ -422,7 +431,10 @@ namespace NestedGroups
 <Grid VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Width=""{m.ButtonLabel}"" Height=""{m.ButtonLabel}"" Background=""Transparent"" ToolTipService.ToolTip=""{{Binding TipText}}"">
  {hot}
  <StackPanel VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Width=""{m.ButtonLabel}"" Height=""{m.ButtonLabel}"">
-  <Image Source=""{{Binding Icon}}"" Width=""{m.Icon}"" Height=""{m.Icon}"" Stretch=""Uniform"" HorizontalAlignment=""Center"" Margin=""4,6,4,2"" />
+  <Grid Width=""{m.Icon}"" Height=""{m.Icon}"" HorizontalAlignment=""Center"" Margin=""4,6,4,2"">
+   <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+   {chip}
+  </Grid>
   <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fs}"" TextTrimming=""CharacterEllipsis"" TextAlignment=""Center"" HorizontalAlignment=""Center"" MaxWidth=""{m.ButtonLabel - 4}"" Opacity=""0.9"" />
  </StackPanel></Grid></DataTemplate>";
             }
@@ -432,7 +444,10 @@ namespace NestedGroups
                 item = $@"<DataTemplate {Ns}>
 <Grid VerticalAlignment=""Center"" HorizontalAlignment=""Center"" UseLayoutRounding=""True"" Width=""{m.Button}"" Height=""{m.Button}"" Background=""Transparent"" ToolTipService.ToolTip=""{{Binding TipText}}"">
  {hot}
- <Image Source=""{{Binding Icon}}"" Width=""{m.Icon}"" Height=""{m.Icon}"" Stretch=""Uniform"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"" />
+ <Grid Width=""{m.Icon}"" Height=""{m.Icon}"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"">
+   <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+   {chip}
+  </Grid>
 </Grid></DataTemplate>";
             }
 

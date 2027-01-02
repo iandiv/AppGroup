@@ -2,9 +2,17 @@
   "id": "NestedGroups",
   "name": "Nested Groups",
   "description": "Open groups inside groups",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "IanDiv",
   "changelog": [
+    {
+      "version": "1.2.0",
+      "date": "2027-01-02",
+      "changes": [
+        "Sub groups have an arrow mark on their icon",
+        "Icons shrink while pressed, like the Windows 11 taskbar"
+      ]
+    },
     {
       "version": "1.1.0",
       "date": "2027-01-01",

@@ -91,6 +91,7 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
         bool suppress = true;   // cursor may already be on the icon that was just clicked to start AppGroup
         bool rightSeen = false; // a right click happened since the last hover pass
         long lastHeavy = 0;
+        var sub = new SubgroupHover();
 
         while (!ct.WaitHandle.WaitOne(PollMs))
         {
@@ -102,12 +103,25 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
                     rightSeen = true;
                     if (hovered != null) fired = true;
                 }
+                // a press, right click or drag on a subgroup icon counts as this hover being handled
+                if ((PInvoke.GetAsyncKeyState(PrimaryButton) & 0x8000) != 0 || (PInvoke.GetAsyncKeyState(SecondaryButton) & 0x8000) != 0)
+                    sub.Fired = true;
 
                 bool scanDue = pinButton != null && !fired && Environment.TickCount64 - since >= dwell - ScanLeadMs;
                 if (!scanDue && Environment.TickCount64 - lastHeavy < HeavyMs) continue;
                 lastHeavy = Environment.TickCount64;
 
                 if (!PInvoke.GetCursorPos(out var pt)) continue;
+
+                // Subgroup icons inside an open AppGroup popup (same process as this extension).
+                if (OverOwnWindow(pt))
+                {
+                    uia ??= CreateUia();
+                    sub.Update(uia, pt, _delayMs, ct);
+                    inTaskbar = false; hovered = null; pinButton = null; suppress = false; rightSeen = false;
+                    continue;
+                }
+                sub.Leave();
 
                 if (!OverTaskbar(pt)) { inTaskbar = false; hovered = null; pinButton = null; suppress = false; rightSeen = false; continue; }
 
@@ -169,6 +183,62 @@ public sealed class HoverOpenExtension : IAppGroupExtension, IGroupAware
                 Debug.WriteLine($"HoverOpen: {ex.Message}");
             }
         }
+    }
+
+    // Rests on a subgroup icon -> the same real click as on the tray icon. AppGroup tags those items.
+    private sealed class SubgroupHover
+    {
+        private const string Tag = "AppGroupSubgroup";   // must match PopupWindow in AppGroup
+        private IUIAutomationElement? _current;
+        private IUIAutomationElement? _opened;   // clicking it again would close its popup
+        private HWND _openedIn;
+        private long _since;
+        public bool Fired;
+
+        public void Leave() => _current = null;
+
+        public void Update(IUIAutomation uia, System.Drawing.Point pt, int delayMs, CancellationToken ct)
+        {
+            if (_opened != null && !PInvoke.IsWindowVisible(_openedIn)) _opened = null;   // popup closed: start over
+
+            var item = Find(uia, pt);
+            if (item == null) { _current = null; return; }
+            if (_current == null || !uia.CompareElements(_current, item))
+            {
+                _current = item;
+                _since = Environment.TickCount64;
+                Fired = false;
+                return;
+            }
+            if (Fired || Environment.TickCount64 - _since < delayMs || ct.IsCancellationRequested) return;
+            Fired = true;
+            if (_opened != null && uia.CompareElements(_opened, item)) return;
+            _opened = item;
+            _openedIn = PInvoke.GetAncestor(PInvoke.WindowFromPoint(pt), GET_ANCESTOR_FLAGS.GA_ROOT);
+            ClickAtCursor();
+        }
+
+        private static IUIAutomationElement? Find(IUIAutomation uia, System.Drawing.Point pt)
+        {
+            var el = uia.ElementFromPoint(pt);
+            var walker = uia.RawViewWalker;
+            for (int i = 0; i < 5 && el != null; i++)
+            {
+                var id = el.CurrentAutomationId;
+                try { if (id.ToString() == Tag) return el; }
+                finally { PInvoke.SysFreeString(id); }
+                el = walker.GetParentElement(el);
+            }
+            return null;
+        }
+    }
+
+    private static unsafe bool OverOwnWindow(System.Drawing.Point pt)
+    {
+        var root = PInvoke.GetAncestor(PInvoke.WindowFromPoint(pt), GET_ANCESTOR_FLAGS.GA_ROOT);
+        uint pid = 0;
+        if (!root.IsNull) PInvoke.GetWindowThreadProcessId(root, &pid);
+        return pid == (uint)Environment.ProcessId;
     }
 
     private static bool CanClickPin(IUIAutomation uia, IUIAutomationElement button, string name,

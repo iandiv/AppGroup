@@ -11,3 +11,5 @@ GetAsyncKeyState
 GetSystemMetrics
 WindowFromPoint
 GetAncestor
+GetWindowThreadProcessId
+IsWindowVisible

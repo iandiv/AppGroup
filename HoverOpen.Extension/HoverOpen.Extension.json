@@ -1,10 +1,17 @@
 {
   "id": "HoverOpen",
   "name": "Hover to Open",
-  "description": "Open an AppGroup group by hovering its taskbar pinned icon or tray icon",
-  "version": "1.0.2",
+  "description": "Open an AppGroup group by hovering its taskbar pinned icon or tray icon, and subgroups inside a popup",
+  "version": "1.0.3",
   "author": "IanDiv",
   "changelog": [
+    {
+      "version": "1.0.3",
+      "date": "2027-01-02",
+      "changes": [
+        "Opens a subgroup when the cursor rests on its icon inside a group popup (needs an AppGroup version that marks subgroup icons)"
+      ]
+    },
     {
       "version": "1.0.2",
       "date": "2026-12-26",

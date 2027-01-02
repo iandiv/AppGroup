@@ -8,6 +8,78 @@
         mc:Ignorable="d"
         NavigationCacheMode="Required">
 
+        <Page.Resources>
+            <ItemsPanelTemplate x:Key="CardPanel">
+                <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="2" Loaded="WrapPanel_Loaded"/>
+            </ItemsPanelTemplate>
+
+            <Style x:Key="TileItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="CornerRadius" Value="5"/>
+                <Setter Property="Margin" Value="1,0,1,1"/>
+                <Setter Property="Padding" Value="2,1,2,1"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            </Style>
+
+            <DataTemplate x:Key="CardTemplate">
+                <Grid Margin="0,1,0,0" Padding="10" CornerRadius="5" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefault}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid Grid.RowSpan="2" VerticalAlignment="Center">
+                        <StackPanel CanDrag="True" DragStarting="GroupIcon_DragStarting" DropCompleted="GroupIcon_DropCompleted"
+                    Padding="6" VerticalAlignment="Center" CornerRadius="5" BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefault}">
+                    <Image Source="{Binding GroupIcon}" Width="40" Height="40" Stretch="UniformToFill"/>
+                </StackPanel>
+                    </Grid>
+                    <Grid Grid.Column="1" Margin="15,-10,0,0">
+                        <TextBlock Text="{Binding GroupName}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                    <Button Grid.Column="2" Padding="7,0" Height="31" Margin="0,-10,0,0" MinWidth="0" MinHeight="0" BorderThickness="0" Background="Transparent" Click="EditButton_Click">
+                    <FontIcon Glyph="&#xe70f;" FontSize="12"/>
+                </Button>
+                <Button Grid.Column="3" Padding="7,0" Height="31" Margin="0,-10,0,0"  MinWidth="0" MinHeight="0" BorderThickness="0" Background="Transparent">
+                    <FontIcon Glyph="&#xe712;" FontSize="12"/>
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem local:Loc.Uid="HomeOpenFileLocation" Icon="Folder" Click="OpenLocationButton_Click"/>
+                            <MenuFlyoutItem local:Loc.Uid="HomeDuplicate" Icon="Copy" Click="DuplicateButton_Click"/>
+                            <MenuFlyoutItem local:Loc.Uid="HomeDelete" Icon="Delete" Click="DeleteButton_Click"/>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+                    <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="15,-10,0,0">
+                        <StackPanel Orientation="Horizontal" MinHeight="25" Margin="-3,5,0,0">
+                    <ItemsControl ItemsSource="{Binding PathIcons}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="1" Padding="3" CornerRadius="2" BorderThickness="1"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefault}">
+                                    <Image Source="{Binding}" Width="15" Height="15"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding AdditionalIconsText}" FontSize="10" VerticalAlignment="Center" Margin="5,0,0,5"/>
+                </StackPanel>
+                    </Grid>
+                </Grid>
+            </DataTemplate>
+        </Page.Resources>
+
         <Grid Background="{ThemeResource DesktopAcrylicTransparentBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -113,7 +185,10 @@
             </StackPanel>
             <ScrollViewer Grid.Row="2" Padding="15,0,20,0" CornerRadius="5">
                 <StackPanel Margin="0,0,0,30" >
-                    <ListView x:Name="GroupListView"  
+                    <local:CardListView x:Name="GroupListView" Padding="14,0,9,0"
+                              ItemTemplate="{StaticResource CardTemplate}"
+                              ItemContainerStyle="{StaticResource TileItemStyle}"
+                              ItemsPanel="{StaticResource CardPanel}"  
                                CanDragItems="True"
                       AllowDrop="True"
                       CanReorderItems="True"
@@ -122,96 +197,10 @@
                               SelectionMode="None"
                               CornerRadius="10" 
                               SelectionChanged="GroupListView_SelectionChanged" >
-                        <ListView.Resources>
+                        <local:CardListView.Resources>
                             <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
-                        </ListView.Resources>
-                        <ListView.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <VirtualizingStackPanel/>
-                            </ItemsPanelTemplate>
-                        </ListView.ItemsPanel>
-                    <ListView.ItemContainerStyle>
-                        <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-                            <Setter Property="Background" Value="Transparent"/>
-                            <Setter Property="CornerRadius" Value="5"/>
-                            <Setter Property="Margin" Value="15,0,10,1" />
-                            <Setter Property="Padding" Value="2,1,2,1" />
-
-                        </Style>
-                    </ListView.ItemContainerStyle>
-                    <ListView.ItemTemplate>
-                            <DataTemplate>
-                            <Grid Margin="0,1,0,0" HorizontalAlignment="Stretch" CornerRadius="5"  Padding="10" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"  Background="{ThemeResource CardBackgroundFillColorDefault}">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Orientation="Horizontal" Spacing="15" VerticalAlignment="Center">
-                                        <StackPanel   CanDrag="True"
-      DragStarting="GroupIcon_DragStarting"
-      DropCompleted="GroupIcon_DropCompleted" Spacing="5" VerticalAlignment="Center" Padding="6"  Orientation="Vertical" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"  Background="{ThemeResource CardBackgroundFillColorDefault}"   CornerRadius="5">
-                                            <StackPanel CornerRadius="4" >
-
-                                                <Image Source="{Binding GroupIcon}" Width="35" Height="35" Stretch="UniformToFill"
-         />
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <StackPanel Spacing="0"  Orientation="Vertical">
-                                            <TextBlock Text="{Binding GroupName}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                            <StackPanel CornerRadius="5" Orientation="Horizontal"  Margin="-3,5,0,0"  >
-                                                <ItemsControl ItemsSource="{Binding PathIcons}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <StackPanel BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"  Background="{ThemeResource CardBackgroundFillColorDefault}" Margin="1" CornerRadius="2" Padding="3">
-                                                                <Image Source="{Binding}" Width="15" Height="15"/>
-                                                            </StackPanel>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                    <ItemsControl.ItemsPanel>
-                                                        <ItemsPanelTemplate>
-                                                            <StackPanel Orientation="Horizontal"/>
-                                                        </ItemsPanelTemplate>
-                                                    </ItemsControl.ItemsPanel>
-                                                </ItemsControl>
-
-                                                <TextBlock Text="{Binding AdditionalIconsText}" FontSize="11" VerticalAlignment="Center" Margin="5,0,0,5"/>
-                                            </StackPanel>
-                                        </StackPanel>
-
-                                    </StackPanel>
-
-
-                                    <Button Grid.Column="1" Margin="10,0,0,0" Padding="10" BorderThickness="0" Background="Transparent" HorizontalAlignment="Right" Click="EditButton_Click">
-                                        <FontIcon Glyph="&#xe70f;"  FontSize="15"   />
-                                    </Button>
-
-                                    <Button Grid.Column="2" Margin="0,0,0,0" Padding="10" BorderThickness="0" Background="Transparent" HorizontalAlignment="Right">
-                                        <FontIcon Glyph="&#xe712;"  FontSize="15"   />
-                                        <Button.Flyout>
-                                            <MenuFlyout>
-                                                <MenuFlyoutItem local:Loc.Uid="HomeOpenFileLocation"  Icon="Folder"  Click="OpenLocationButton_Click"   />
-
-
-                                                <MenuFlyoutItem local:Loc.Uid="HomeDuplicate" Icon="Copy" Click="DuplicateButton_Click"/>
-
-                                                <MenuFlyoutItem local:Loc.Uid="HomeDelete"  Icon="Delete"  Click="DeleteButton_Click"/>
-
-
-
-                                            </MenuFlyout>
-                                        </Button.Flyout>
-
-                                    </Button>
-                                </Grid>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
+                        </local:CardListView.Resources>
+                    </local:CardListView>
         
                 </StackPanel>
             </ScrollViewer>

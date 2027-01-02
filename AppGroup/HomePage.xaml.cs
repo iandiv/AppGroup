@@ -81,6 +81,8 @@ namespace AppGroup {
             _ = LoadGroupsAsync();
             SetupFileWatcher();
         }
+        private void WrapPanel_Loaded(object sender, RoutedEventArgs e) => GroupListView.InvalidateMeasure();
+
         protected override void OnNavigatedFrom(NavigationEventArgs e) {
             base.OnNavigatedFrom(e);
             ExtensionManager.Faulted -= OnExtFaulted;

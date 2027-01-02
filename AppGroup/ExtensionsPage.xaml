@@ -16,9 +16,15 @@
 
             <!-- Row 0: fixed (search + tabs) -->
             <StackPanel Grid.Row="0" Margin="30,0,30,0">
-                <Grid MinWidth="200" HorizontalAlignment="Right" Margin="0,0,0,10">
-                    <TextBox local:Loc.Uid="ExtensionsSearchBox" x:Name="SearchBox" Height="35" VerticalContentAlignment="Center" HorizontalAlignment="Stretch" Padding="40,7,0,0" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" TextChanged="SearchBox_TextChanged"/>
-                    <FontIcon Glyph="&#xe71e;" FontSize="16" Margin="10,0,0,0" HorizontalAlignment="Left" />
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*" MinWidth="200" MaxWidth="320"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="1">
+                        <TextBox local:Loc.Uid="ExtensionsSearchBox" x:Name="SearchBox" Height="35" VerticalContentAlignment="Center" HorizontalAlignment="Stretch" Padding="40,7,0,0" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" TextChanged="SearchBox_TextChanged"/>
+                        <FontIcon Glyph="&#xe71e;" FontSize="16" Margin="10,0,0,0" HorizontalAlignment="Left" />
+                    </Grid>
                 </Grid>
 
                 <Grid x:Name="TopBar" ColumnSpacing="8" Margin="0,0,0,10">

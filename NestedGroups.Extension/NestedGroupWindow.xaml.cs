@@ -61,6 +61,9 @@ namespace NestedGroups
         private long _closedAt;
         private bool _hasBeenShown;             // a window shown for the first time needs a short pause to settle its acrylic backdrop
 
+        private readonly PopupSearch _search;
+        private bool _tooltips = true;
+
         public NestedGroupWindow() : this(null) { }
 
         private NestedGroupWindow(NestedGroupWindow parent)
@@ -70,7 +73,7 @@ namespace NestedGroups
             Title = "Nested Group";
 
             _windowHelper = new WindowHelper(this);
-            _windowHelper.SetSystemBackdrop(WindowHelper.BackdropType.AcrylicBase);
+            DwmAcrylic.Attach(this, MainGrid);
             _windowHelper.IsMaximizable = false;
             _windowHelper.IsMinimizable = false;
             _windowHelper.IsResizable = true;
@@ -88,6 +91,12 @@ namespace NestedGroups
             if (Content is FrameworkElement fe) fe.RequestedTheme = _hostTheme;
             // Any press inside this window, even one an item already handled (handledEventsToo = true).
             MainGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnAnyPointerPressed), true);
+            _search = new PopupSearch(this, MainGrid, Header, Header, HeaderText, HeaderEditButton, ScrollView, SearchTop, SearchBottom)
+            {
+                Filter = FilterItems,
+                Measure = MeasureItems,
+                OpenFirst = () => { if (_gridView?.Items.Count > 0 && _gridView.Items[0] is NestedItem first) OpenItem(first); }
+            };
         }
 
         // A click anywhere in this window closes its sub group (and the ones opened from that).
@@ -132,6 +141,7 @@ namespace NestedGroups
         public void CloseAll()
         {
             CloseChild();
+            _search.Reset();
             HideWindow();
             UnsubscribeGrid();
             _items.Clear();
@@ -174,8 +184,12 @@ namespace NestedGroups
             var m = _look.M;
 
             ApplyAppearance();
+            var custom = edge?.Mode == "custom" ? edge : null;
+            _tooltips = custom?.ShowTooltips ?? g.ShowTooltips;
             BuildContent();
             ApplyGroupLayout(_look.HeaderPosition, _look.Layout, _look.ShowHeader);
+            _search.Configure(_look.ShowHeader, _look.HeaderPosition == "Top", custom?.SearchPosition ?? g.SearchPosition,
+                custom?.ShowSearchButton ?? g.ShowSearchButton, custom?.ShowEditButton ?? g.ShowEditButton);
             MainGrid.UpdateLayout();
 
             // size (same math as the old sub popup)
@@ -217,7 +231,6 @@ namespace NestedGroups
             int cloak = 1;
             NativeMethods.DwmSetWindowAttribute(hwnd, 13 /* DWMWA_CLOAK */, ref cloak, sizeof(int));
             NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOWNOACTIVATE);
-            Activate();
             try
             {
                 await compositor.RequestCommitAsync();
@@ -225,9 +238,11 @@ namespace NestedGroups
             }
             catch { }
             if (token.IsCancellationRequested) return;   // closed meanwhile: it is hidden and parked, leave it cloaked
+            DwmAcrylic.Refresh(hwnd);
             cloak = 0;
             NativeMethods.DwmSetWindowAttribute(hwnd, 13, ref cloak, sizeof(int));
             _hasBeenShown = true;
+            PopupSearch.TakeFocus(this, MainGrid);
             LoadIcons(token);
             //WarmChildPool();   // a spare for the next sub group, built when idle
         }
@@ -261,6 +276,7 @@ namespace NestedGroups
 
         private void BuildContent()
         {
+            _search.Reset();
             UnsubscribeGrid();
             StopEntrance();
             _items.Clear();
@@ -301,6 +317,10 @@ namespace NestedGroups
             _gridView.RightTapped += GridView_RightTapped;
             _gridView.DragItemsCompleted += GridView_DragItemsCompleted;
             _gridView.ItemClick += GridView_ItemClick;
+            HookPressAnimation(_gridView);
+            // tag sub group items so the Hover Open extension can find them; set on every reuse of a container
+            _gridView.ContainerContentChanging += (_, e) => Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(
+                e.ItemContainer, e.Item is NestedItem { Kind: "group" } ? "AppGroupSubgroup" : "");
 
             _placeholder ??= new BitmapImage();
             // Same key the host sorts by (the tooltip), so the order matches the Group tab.
@@ -312,6 +332,7 @@ namespace NestedGroups
                 {
                     Path = i.Path,
                     ToolTip = i.Tooltip,
+                    TipText = _tooltips ? i.Tooltip : null,
                     Args = i.Args ?? "",
                     Kind = i.Kind ?? "app",
                     Target = i.Target,
@@ -343,8 +364,7 @@ namespace NestedGroups
         }
 
         // parent = the opening window's look (a window opened from the main popup has none); custom = values saved for this pair; own = the group's own.
-        // Columns, header, header position and layout follow the same rule. The main popup passes only icon size and labels (payload.Main),
-        // so a group opened straight from it that uses "parent" takes those and keeps its own columns, header and layout.
+        // Columns, header, header position, layout and sort follow the same rule (payload.Main carries the main popup's values).
         // SortMode: the group's own (the host sends CanReorder = false for an alphabetical group) or the one saved for "custom".
         private Look LookFor(GroupDto g, SubDto edge, Look? parent)
         {
@@ -365,7 +385,16 @@ namespace NestedGroups
                     var m = _payload.Main;
                     if (m == null) return Own();
                     var own = Own();
-                    return own with { M = IconMetrics.For(m.IconSize), ShowLabels = m.ShowLabels, LabelSize = m.LabelSize > 0 ? m.LabelSize : 12, LabelPosition = label(m.LabelPosition) };
+                    var look = own with { M = IconMetrics.For(m.IconSize), ShowLabels = m.ShowLabels, LabelSize = m.LabelSize > 0 ? m.LabelSize : 12, LabelPosition = label(m.LabelPosition) };
+                    if (m.Columns <= 0) return look;
+                    return look with
+                    {
+                        Columns = m.Columns,
+                        ShowHeader = m.ShowHeader,
+                        HeaderPosition = m.HeaderPosition ?? "Top",
+                        Layout = m.ShowHeader ? m.Layout ?? "Default" : "Default",
+                        SortMode = m.SortMode ?? "Manual"
+                    };
             }
         }
 
@@ -379,14 +408,22 @@ namespace NestedGroups
             // no blue bar. The negative margin stretches it over the whole cell (BUTTON_MARGIN on every side).
             string hot = @"<Border Visibility=""{Binding HotVisibility}"" CornerRadius=""5"" Margin=""-" + BUTTON_MARGIN + @""" Background=""{ThemeResource SubtleFillColorSecondaryBrush}"" IsHitTestVisible=""False""/>";
 
+            // Arrow chip on the icon's bottom-right corner: marks an item that opens a sub group (same as the main popup).
+            string chip = @"<Border Width=""13"" Height=""13"" CornerRadius=""4"" HorizontalAlignment=""Right"" VerticalAlignment=""Bottom""
+ Margin=""0,0,-4,-3"" IsHitTestVisible=""False"" Visibility=""{Binding SubgroupVisibility}"" Background=""{ThemeResource AccentFillColorDefaultBrush}"">
+ <FontIcon Glyph=""&#xE76C;"" FontSize=""8"" Foreground=""{ThemeResource TextOnAccentFillColorPrimaryBrush}""/></Border>";
+
             if (horiz)
             {
                 w = m.WidthH + BUTTON_MARGIN * 2; h = m.HeightH + BUTTON_MARGIN * 2; align = "Left";
                 item = $@"<DataTemplate {Ns}>
-<Grid Width=""{m.WidthH}"" Height=""{m.HeightH}"" Background=""Transparent"" ToolTipService.ToolTip=""{{Binding ToolTip}}"">
+<Grid Width=""{m.WidthH}"" Height=""{m.HeightH}"" Background=""Transparent"" ToolTipService.ToolTip=""{{Binding TipText}}"">
  {hot}
  <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"" HorizontalAlignment=""Left"">
-  <Image Source=""{{Binding Icon}}"" Width=""{m.Icon}"" Height=""{m.Icon}"" Stretch=""Uniform"" VerticalAlignment=""Center"" Margin=""8,0,8,0"" />
+  <Grid Width=""{m.Icon}"" Height=""{m.Icon}"" VerticalAlignment=""Center"" Margin=""8,0,8,0"">
+   <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+   {chip}
+  </Grid>
   <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fs}"" TextTrimming=""CharacterEllipsis"" VerticalAlignment=""Center"" Margin=""5,0,0,0"" MaxWidth=""{m.WidthH - m.Icon - 12 - 6}"" Opacity=""0.9"" />
  </StackPanel></Grid></DataTemplate>";
             }
@@ -394,10 +431,13 @@ namespace NestedGroups
             {
                 w = h = m.ButtonLabel + BUTTON_MARGIN * 2;
                 item = $@"<DataTemplate {Ns}>
-<Grid VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Width=""{m.ButtonLabel}"" Height=""{m.ButtonLabel}"" Background=""Transparent"" ToolTipService.ToolTip=""{{Binding ToolTip}}"">
+<Grid VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Width=""{m.ButtonLabel}"" Height=""{m.ButtonLabel}"" Background=""Transparent"" ToolTipService.ToolTip=""{{Binding TipText}}"">
  {hot}
  <StackPanel VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Width=""{m.ButtonLabel}"" Height=""{m.ButtonLabel}"">
-  <Image Source=""{{Binding Icon}}"" Width=""{m.Icon}"" Height=""{m.Icon}"" Stretch=""Uniform"" HorizontalAlignment=""Center"" Margin=""4,6,4,2"" />
+  <Grid Width=""{m.Icon}"" Height=""{m.Icon}"" HorizontalAlignment=""Center"" Margin=""4,6,4,2"">
+   <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+   {chip}
+  </Grid>
   <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fs}"" TextTrimming=""CharacterEllipsis"" TextAlignment=""Center"" HorizontalAlignment=""Center"" MaxWidth=""{m.ButtonLabel - 4}"" Opacity=""0.9"" />
  </StackPanel></Grid></DataTemplate>";
             }
@@ -405,9 +445,12 @@ namespace NestedGroups
             {
                 w = h = m.Button + BUTTON_MARGIN * 2;
                 item = $@"<DataTemplate {Ns}>
-<Grid VerticalAlignment=""Center"" HorizontalAlignment=""Center"" UseLayoutRounding=""True"" Width=""{m.Button}"" Height=""{m.Button}"" Background=""Transparent"" ToolTipService.ToolTip=""{{Binding ToolTip}}"">
+<Grid VerticalAlignment=""Center"" HorizontalAlignment=""Center"" UseLayoutRounding=""True"" Width=""{m.Button}"" Height=""{m.Button}"" Background=""Transparent"" ToolTipService.ToolTip=""{{Binding TipText}}"">
  {hot}
- <Image Source=""{{Binding Icon}}"" Width=""{m.Icon}"" Height=""{m.Icon}"" Stretch=""Uniform"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"" />
+ <Grid Width=""{m.Icon}"" Height=""{m.Icon}"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"">
+   <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+   {chip}
+  </Grid>
 </Grid></DataTemplate>";
             }
 
@@ -449,10 +492,10 @@ namespace NestedGroups
             var headerParent = Header.Parent as FrameworkElement;
             if (headerPosition == "Top")
             {
-                Grid.SetRow(ScrollView, 1);
-                if (headerParent != null) Grid.SetRow(headerParent, 0);
-                MainGrid.RowDefinitions[0].Height = GridLength.Auto;
-                MainGrid.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
+                Grid.SetRow(ScrollView, 2);
+                if (headerParent != null) Grid.SetRow(headerParent, 1);
+                MainGrid.RowDefinitions[1].Height = GridLength.Auto;
+                MainGrid.RowDefinitions[2].Height = new GridLength(1, GridUnitType.Star);
                 MainGrid.Margin = groupHeader ? new Thickness(0, 0, -1, -5) : new Thickness(0, -10, -1, -10);
                 Header.Margin = layout == "Card" ? new Thickness(15, 5, 5, 5) : new Thickness(10, 5, 5, -5);
                 HeaderEditButton.Padding = layout == "Card" ? new Thickness(10) : new Thickness(7);
@@ -461,10 +504,10 @@ namespace NestedGroups
             }
             else
             {
-                Grid.SetRow(ScrollView, 0);
-                if (headerParent != null) Grid.SetRow(headerParent, 1);
-                MainGrid.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
-                MainGrid.RowDefinitions[1].Height = GridLength.Auto;
+                Grid.SetRow(ScrollView, 1);
+                if (headerParent != null) Grid.SetRow(headerParent, 2);
+                MainGrid.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
+                MainGrid.RowDefinitions[2].Height = GridLength.Auto;
                 MainGrid.Margin = groupHeader ? new Thickness(0, 0, -1, 0) : new Thickness(0, -10, -1, -10);
                 Header.Margin = layout == "Card" ? new Thickness(15, 1, 5, 5) : new Thickness(10, -5, 5, 5);
                 HeaderEditButton.Padding = layout == "Card" ? new Thickness(10) : new Thickness(7);
@@ -634,7 +677,31 @@ namespace NestedGroups
 
         private void GridView_ItemClick(object sender, ItemClickEventArgs e)
         {
-            if (e.ClickedItem is not NestedItem it) return;
+            if (e.ClickedItem is NestedItem it) OpenItem(it);
+        }
+
+        private int FilterItems(string q)
+        {
+            if (_gridView == null) return 0;
+            CloseChild();
+            var matches = q.Length == 0 ? null : _items.Where(i =>
+                (i.ToolTip?.Contains(q, StringComparison.CurrentCultureIgnoreCase) ?? false)
+                || (Path.GetFileNameWithoutExtension(i.Path)?.Contains(q, StringComparison.CurrentCultureIgnoreCase) ?? false)).ToList();
+            _gridView.ItemsSource = matches == null ? _items : matches;
+            // reordering saves the whole list, so it is off while only part of it is shown
+            _gridView.CanReorderItems = matches == null && _group.CanReorder && _look.SortMode != "Alphabetical";
+            return matches?.Count ?? _items.Count;
+        }
+
+        private (int, int, double, double) MeasureItems(double width)
+        {
+            var panel = _gridView?.ItemsPanelRoot as ItemsWrapGrid;
+            if (panel == null) return (_items.Count, 1, 0, 0);
+            return (_items.Count, Math.Max(1, (int)(width / panel.ItemWidth)), panel.ItemHeight, ScrollView.ScrollableHeight);
+        }
+
+        private void OpenItem(NestedItem it)
+        {
             switch (it.Kind)
             {
                 case "group": OpenChild(it.Target, it); break;
@@ -807,6 +874,10 @@ namespace NestedGroups
 
             // Group
             flyout.Items.Add(new MenuFlyoutSeparator());
+            bool search = false;   // opened once the menu has closed: closing it moves focus, which would hide the box again
+            var searchItem = Menu("Search", "\uE721", () => search = true);
+            searchItem.KeyboardAcceleratorTextOverride = "Ctrl+F";
+            flyout.Items.Add(searchItem);
             flyout.Items.Add(Menu("Edit this Group", "\ue70f", () => Raise("edit", EditTarget, "")));
             if (_payload.LaunchAll)
                 flyout.Items.Add(Menu("Launch All", "\ue8a9", () => Raise("launchall", _group?.Name, "")));
@@ -814,7 +885,11 @@ namespace NestedGroups
             // The pointer moves onto the menu, so the item loses its hover state: keep it highlighted until the menu closes.
             item.MenuOpen = true;
             flyout.Opened += (_, _) => _flyoutOpen = true;
-            flyout.Closed += (_, _) => { _flyoutOpen = false; item.MenuOpen = false; };
+            flyout.Closed += (_, _) => {
+                _flyoutOpen = false;
+                item.MenuOpen = false;
+                if (search) DispatcherQueue.TryEnqueue(_search.Open);
+            };
             flyout.ShowAt(_gridView, e.GetPosition(_gridView));
         }
 

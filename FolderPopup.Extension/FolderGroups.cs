@@ -22,6 +22,10 @@ namespace FolderPopup
         public bool ShowHeader { get; set; }
         public string HeaderPosition { get; set; } = "Top";
         public string SortMode { get; set; } = FolderSort.Default;
+        public bool ShowTooltips { get; set; } = true;
+        public bool ShowEditButton { get; set; } = true;
+        public bool ShowSearchButton { get; set; } = true;
+        public string SearchPosition { get; set; }   // null = the header's side
 
         public bool IsCustom => string.Equals(Mode, "custom", StringComparison.OrdinalIgnoreCase);
 
@@ -87,7 +91,11 @@ namespace FolderPopup
             d.ShowHeader,
             Look.ParseHeaderPos(d.HeaderPosition),
             Look.ParseLayout(d.Layout),
-            FolderSort.Modes.Contains(d.SortMode) ? d.SortMode : FolderSort.Default);
+            FolderSort.Modes.Contains(d.SortMode) ? d.SortMode : FolderSort.Default)
+        {
+            ShowTooltips = d.ShowTooltips, ShowEditButton = d.ShowEditButton,
+            ShowSearchButton = d.ShowSearchButton, SearchPosition = d.SearchPosition
+        };
 
         // The look saved for <folder> in <root>: its own settings by default (nothing saved yet counts as custom with the default
         // values); null = the folder was set to follow the main popup.

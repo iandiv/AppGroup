@@ -95,7 +95,21 @@ namespace AppGroup {
             return Path.Combine(appDataPath, fileName);
         }
 
-        public static void AddGroupToJson(string filePath, int groupId, string groupName, bool groupHeader, string groupIcon, int groupCol, bool showLabels, int labelSize, string labelPosition, string headerPosition, string layout, bool showOnTray, string sortMode, Dictionary<string, (string tooltip, string args, string icon)> paths, string iconSize = "Normal", bool openDirectly = true, bool showTooltips = true, bool showEditButton = true) {
+        // Name shown for an item that has no custom tooltip. Never empty for a real path.
+        public static string GetItemName(string path) {
+            if (string.IsNullOrEmpty(path)) return string.Empty;
+            string own = Path.GetFileName(path.TrimEnd('\\', '/'));
+            if (own.Length == 0) return path;                 // drive root
+            if (Directory.Exists(path)) return own;           // folders have no extension: ".config", "v1.2"
+            string bare = Path.GetFileNameWithoutExtension(own);
+            return bare.Length > 0 ? bare : own;              // ".gitignore" is all extension
+        }
+
+        // 0 means "Auto" in TaskbarGroups Fluent, and earlier imports saved it as is.
+        public static int ResolveColumns(int saved, int itemCount) =>
+            saved > 0 ? saved : Math.Clamp(itemCount, 1, 4);
+
+        public static void AddGroupToJson(string filePath, int groupId, string groupName, bool groupHeader, string groupIcon, int groupCol, bool showLabels, int labelSize, string labelPosition, string headerPosition, string layout, bool showOnTray, string sortMode, Dictionary<string, (string tooltip, string args, string icon)> paths, string iconSize = "Normal", bool openDirectly = true, bool showTooltips = true, bool showEditButton = true, string searchPosition = "Header", bool showSearchButton = true) {
             //public static void AddGroupToJson(string filePath, int groupId, string groupName, bool groupHeader, string groupIcon, int groupCol, bool showLabels, int labelSize, string labelPosition, string headerPosition, string layout, bool showOnTray, Dictionary<string, (string tooltip, string args, string icon)> paths) {
             try {
                 string directory = Path.GetDirectoryName(filePath);
@@ -132,7 +146,9 @@ namespace AppGroup {
                 { "iconSize", iconSize },
                 { "openDirectly", openDirectly },
                 { "showTooltips", showTooltips },
-                { "showEditButton", showEditButton }
+                { "showEditButton", showEditButton },
+                { "searchPosition", searchPosition },
+                { "showSearchButton", showSearchButton }
         };
                 jsonObject[groupId.ToString()] = newGroup;
                 System.IO.File.WriteAllText(filePath, JsonSerializer.Serialize(jsonObject, new JsonSerializerOptions { WriteIndented = true }));

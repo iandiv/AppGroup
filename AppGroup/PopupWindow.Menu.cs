@@ -51,6 +51,10 @@ namespace AppGroup {
 
             // Group
             flyout.Items.Add(new MenuFlyoutSeparator());
+            bool search = false;   // opened once the menu has closed: closing it moves focus, which would hide the box again
+            var searchItem = Menu(Loc.T("EditDlgSearch"), "\uE721", () => search = true);
+            searchItem.KeyboardAcceleratorTextOverride = "Ctrl+F";
+            flyout.Items.Add(searchItem);
             flyout.Items.Add(Menu(Loc.T("MenuEditGroup"), "\ue70f", () => new EditGroupHelper("Edit Group", _groupId).Activate()));
             if (settings.EnableLaunchAll)
                 flyout.Items.Add(Menu(Loc.T("MenuLaunchAll"), "\ue8a9", () => {
@@ -60,7 +64,10 @@ namespace AppGroup {
 
             // The pointer moves onto the menu, so the item loses its hover state: keep it highlighted until the menu closes.
             item.MenuOpen = true;
-            flyout.Closed += (_, _) => item.MenuOpen = false;
+            flyout.Closed += (_, _) => {
+                item.MenuOpen = false;
+                if (search) DispatcherQueue.TryEnqueue(ShowSearch);
+            };
             flyout.ShowAt(_gridView, pos);
         }
 

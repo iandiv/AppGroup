@@ -199,7 +199,11 @@ namespace FolderPopup
         {
             bool show = _look.ShowHeader && !string.IsNullOrEmpty(path);
             HeaderHost.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            if (!show) return;
+            if (!show)
+            {
+                _search.Configure(false, true, _look.SearchPosition, false, false);
+                return;
+            }
             string name = _shellTitle ?? (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
      ? Path.GetFileNameWithoutExtension(path) : Path.GetFileName(path.TrimEnd('\\', '/')));
             HeaderText.Text = string.IsNullOrEmpty(name) ? path : name;   // a drive root has no name
@@ -208,7 +212,9 @@ namespace FolderPopup
             HeaderHost.Padding = _look.Layout == ItemLayout.Card ? new Thickness(15, 0, 5, 0) : new Thickness(10, 0, 5, 0);   // as the main popup
             HeaderEditButton.Padding = _look.Layout == ItemLayout.Card ? new Thickness(10) : new Thickness(7);
             HeaderEditButton.Visibility = string.IsNullOrEmpty(FolderSettings.RootGroup) ? Visibility.Collapsed : Visibility.Visible;
-            Grid.SetRow(HeaderHost, _look.HeaderPosition == HeaderPos.Bottom ? 2 : 0);
+            bool bottom = _look.HeaderPosition == HeaderPos.Bottom;
+            Grid.SetRow(HeaderHost, bottom ? 3 : 1);
+            _search.Configure(true, !bottom, _look.SearchPosition, _look.ShowSearchButton, _look.ShowEditButton);
         }
 
         private void HeaderEditButton_Click(object sender, RoutedEventArgs e) => RequestEditGroup();
@@ -256,6 +262,8 @@ namespace FolderPopup
         private int _noHighlightTicks;
         private static bool _flyoutOpen;
         private FolderEntry _menuEntry;   // the item whose right-click menu is open: it keeps its highlight
+        private readonly PopupSearch _search;
+
         public FolderPopupWindow(FolderPopupWindow parent = null)
         {
             InitializeComponent();
@@ -265,7 +273,7 @@ namespace FolderPopup
             MinHeight = 0;   // WindowEx default would clamp small lists
             MinWidth = 0;
             _windowHelper = new WindowHelper(this);
-            _windowHelper.SetSystemBackdrop(WindowHelper.BackdropType.AcrylicBase);
+            DwmAcrylic.Attach(this, MainGrid);
             _windowHelper.IsMaximizable = false;
             _windowHelper.IsMinimizable = false;
             _windowHelper.IsResizable = false;
@@ -288,6 +296,13 @@ namespace FolderPopup
             FolderGridView.ContainerContentChanging += FolderGridView_ContainerContentChanging;
             FolderGridView.SelectionChanged += FolderGridView_SelectionChanged;
             MainGrid.RightTapped += Background_RightTapped;   // right-click on the empty area / header: folder menu
+
+            _search = new PopupSearch(this, MainGrid, HeaderGrid, HeaderHost, HeaderText, HeaderEditButton, CardHost, SearchTop, SearchBottom)
+            {
+                Filter = FilterEntries,
+                Measure = width => (_entries.Count, _cols, _cellH + 2 * _cellM, FindScrollViewer(FolderGridView)?.ScrollableHeight ?? 0),
+                OpenFirst = () => { if (FolderGridView.Items.Count > 0 && FolderGridView.Items[0] is FolderEntry first) OpenEntry(first); }
+            };
 
             _allWindows.Add(this);
 
@@ -349,6 +364,7 @@ namespace FolderPopup
 
             flyout.Items.Add(new MenuFlyoutSeparator());
             flyout.Items.Add(BuildSortSubItem());
+            AddSearchItem(flyout);
 
             if (real)
             {
@@ -402,6 +418,7 @@ namespace FolderPopup
             if (string.IsNullOrEmpty(_currentFolderPath) || mode == _sortMode) return;
             _sortChoice[FolderGroups.Norm(_currentFolderPath)] = mode;
             _sortMode = mode;
+            _search.Close();
 
             var real = _entries.Where(x => x.FullPath != null).ToList();
             if (real.Count < 2) return;   // "(Empty)" / "(Access denied)": nothing to sort
@@ -438,6 +455,7 @@ namespace FolderPopup
 
             flyout.Items.Add(new MenuFlyoutSeparator());
             flyout.Items.Add(BuildSortSubItem());
+            AddSearchItem(flyout);
             flyout.Items.Add(MenuItem("Refresh", "\uE72C", () => {
                 if (_childWindow != null) CloseChildRecursive();
                 _ = LoadFolder(folder);
@@ -457,6 +475,25 @@ namespace FolderPopup
             }
 
             ShowMenu(flyout, MainGrid, e.GetPosition(MainGrid));
+        }
+
+        private void AddSearchItem(MenuFlyout flyout)
+        {
+            bool search = false;   // opened once the menu has closed: closing it moves focus, which would hide the box again
+            var item = MenuItem("Search", "\uE721", () => search = true);
+            item.KeyboardAcceleratorTextOverride = "Ctrl+F";
+            flyout.Items.Add(item);
+            flyout.Closed += (_, _) => { if (search) DispatcherQueue.TryEnqueue(_search.Open); };
+        }
+
+        private int FilterEntries(string q)
+        {
+            _hoverTimer?.Stop(); _hoverTimer = null; _pendingHoverEntry = null;
+            CloseChildRecursive();
+            var matches = q.Length == 0 ? null : _entries.Where(e => e.FullPath != null
+                && e.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+            FolderGridView.ItemsSource = matches == null ? _entries : matches;
+            return matches?.Count ?? _entries.Count;
         }
 
         private void ShowMenu(MenuFlyout flyout, FrameworkElement target, Windows.Foundation.Point position, FolderEntry forEntry = null)
@@ -938,6 +975,7 @@ namespace FolderPopup
             w._menuEntry = null;
             try { w._iconLoadCts.Cancel(); } catch { }   // a LoadFolder still running for it stops
             w.StopEntranceStoryboard();
+            w._search.Reset();
             w.FolderGridView.SelectedItem = null;
             w._currentFolderPath = null;
             w._entries.Clear();                          // do not keep a big folder's items alive while parked
@@ -1197,6 +1235,7 @@ namespace FolderPopup
         {
             _currentFolderPath = folderPath;
             _isOptionsView = false;
+            _search.Reset();
 
             _iconLoadCts.Cancel();
             _iconLoadCts = new CancellationTokenSource();
@@ -1499,6 +1538,11 @@ namespace FolderPopup
             if (ctrl) { ShowOptions(entry); return; }
             if (_isOptionsView) return;
 
+            OpenEntry(entry);
+        }
+
+        private void OpenEntry(FolderEntry entry)
+        {
             bool alreadyOpen = entry.IsFolder && _childWindow != null && entry.FullPath == _childWindow._currentFolderPath;
 
             if (_childWindow != null && !alreadyOpen)
@@ -1593,11 +1637,13 @@ namespace FolderPopup
                 TriggerContentAnimation();
             }
 
-            NativeMethods.SetForegroundWindow(hWnd);
+            DwmAcrylic.Refresh(hWnd);
+            PopupSearch.TakeFocus(this, MainGrid);
             //WarmChildPool();
         }
         private void ShowOptions(FolderEntry entry)
         {
+            _search.Close();
             _isOptionsView = true;
             _entries.Clear();
             ApplyMetrics(wide: true);   // plain full-width rows, so the options stay readable in any look
@@ -1707,10 +1753,12 @@ namespace FolderPopup
             catch { }
 
             if (_childWindow != win || win._openSeq != seq) return;   // closed meanwhile: it is hidden and parked, leave it cloaked
+            DwmAcrylic.Refresh(childHwnd);
             cloak = 0;
             NativeMethods.DwmSetWindowAttribute(childHwnd, 13, ref cloak, sizeof(int));
             win._hasBeenShown = true;
             SetSubOpen(folderPath);
+            PopupSearch.TakeFocus(win, win.MainGrid);
             win.TriggerContentAnimation();
 
             UpdateLastChildOpenTime();

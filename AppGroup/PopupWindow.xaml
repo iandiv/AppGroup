@@ -13,18 +13,21 @@
         <!--<MicaBackdrop />-->
     </Window.SystemBackdrop>
 
-    <!--SINGEL TONE TOP HEADER (DEFAULT)--> 
+    <!--SINGEL TONE TOP HEADER (DEFAULT)-->
 
-    <Grid x:Name="MainGrid"    >
+    <Grid x:Name="MainGrid" Background="Transparent" PointerPressed="MainGrid_PointerPressed">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-
+        <!-- the search box moves here when it is not inside the header: row 0 = top, row 3 = bottom -->
+        <Grid x:Name="SearchHost" Grid.Row="0" Visibility="Collapsed"/>
 
         <ScrollViewer
-            Grid.Row="1" VerticalScrollMode="Auto"
+            Grid.Row="2" VerticalScrollMode="Auto"
             CornerRadius="0" 
             Margin="30"
             x:Name="ScrollView"  
@@ -34,14 +37,27 @@
               VerticalScrollBarVisibility="Auto" >
             <StackPanel x:Name="GridPanel" Width="Auto"  Height="Auto"   VerticalAlignment="Center" HorizontalAlignment="Center"/>
         </ScrollViewer>
-        <StackPanel  Grid.Row="0" >
+        <!-- shown when a search matches nothing; follows the ScrollViewer's row -->
+        <StackPanel x:Name="SearchEmptyView" Grid.Row="2" Visibility="Collapsed" IsHitTestVisible="False" Spacing="4"
+                    VerticalAlignment="Center" HorizontalAlignment="Center">
+            <FontIcon Glyph="&#xe721;" FontSize="16" Opacity="0.5"/>
+            <TextBlock local:Loc.Uid="PopupNoResults" Text="No results" FontSize="12" Opacity="0.7" TextAlignment="Center"/>
+        </StackPanel>
+        <StackPanel  Grid.Row="1" >
             <Grid x:Name="Header"  Visibility="Collapsed" >
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="HeaderText" VerticalAlignment="Center" FontSize="12" />
-                <Button x:Name="HeaderEditButton" Grid.Column="1" Padding="7" VerticalAlignment="Center" Click="EditGroup_Click" BorderThickness="0" Background="Transparent">
+                <TextBox x:Name="SearchBox" Grid.ColumnSpan="2" Visibility="Collapsed" VerticalAlignment="Center" FontSize="12"
+                         MinWidth="0" MinHeight="0" Height="28" Padding="6,4,6,0"
+                         TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown" LostFocus="SearchBox_LostFocus"/>
+                <Button x:Name="HeaderSearchButton" Grid.Column="1" Padding="7" VerticalAlignment="Center" Click="Search_Click" BorderThickness="0" Background="Transparent">
+                    <FontIcon Glyph="&#xe721;" FontSize="13"/>
+                </Button>
+                <Button x:Name="HeaderEditButton" Grid.Column="2" Padding="7" VerticalAlignment="Center" Click="EditGroup_Click" BorderThickness="0" Background="Transparent">
                     <FontIcon Glyph="&#xe70f;" FontSize="13"/>
                 </Button>
 
@@ -116,7 +132,7 @@
             </Grid>
         </StackPanel>
     </Grid>-->
-    
+
     <!--SINGLE TONE BOTTOM HEADER-->
     <!--<Grid x:Name="MainGrid"  >
         <Grid.RowDefinitions>

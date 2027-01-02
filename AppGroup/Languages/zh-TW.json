@@ -249,7 +249,7 @@
   "EditDlgNeedIcon": "請選擇圖示。",
   "EditDlgNameExists": "已存在同名群組。",
   "EditDlgImportant": "重要",
-  "EditDlgRenameNote": "重新命名群組後，需要使用“強制更新工作列”或重新固定到工作列。",
+  "EditDlgRenameNote": "重新命名後，釘選在工作列的圖示會自動更新。如果變更未顯示，請重新啟動工作列或重新釘選該群組。",
   "EditDlgExtractFailed": "無法從 EXE 檔案中提取圖示。",
   "EditDlgConvertPngFailed": "無法將提取的 PNG 轉換為 ICO 格式。",
   "EditDlgConvertImgFailed": "無法將影象轉換為 ICO 格式。",

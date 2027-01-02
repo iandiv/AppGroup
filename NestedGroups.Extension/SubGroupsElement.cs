@@ -56,9 +56,10 @@ internal static class SubGroupsElement
         "<Viewbox Stretch='Uniform' StretchDirection='DownOnly' Margin='20' HorizontalAlignment='Center' VerticalAlignment='Center'>" +
         "<Border x:Name='Popup' CornerRadius='8' BorderThickness='1'>" +
         "<Grid x:Name='PopupRoot'><Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='*'/></Grid.RowDefinitions>" +
-        "<Grid x:Name='Header' Visibility='Collapsed'><Grid.ColumnDefinitions><ColumnDefinition Width='*'/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>" +
+        "<Grid x:Name='Header' Visibility='Collapsed'><Grid.ColumnDefinitions><ColumnDefinition Width='*'/><ColumnDefinition Width='Auto'/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>" +
         "<TextBlock x:Name='HeaderText' VerticalAlignment='Center' FontSize='12' TextTrimming='CharacterEllipsis'/>" +
-        "<Border x:Name='HeaderEdit' Grid.Column='1' VerticalAlignment='Center'><FontIcon x:Name='HeaderIcon' Glyph='&#xE70F;' FontSize='13'/></Border></Grid>" +
+        "<Border x:Name='HeaderSearch' Grid.Column='1' VerticalAlignment='Center'><FontIcon Glyph='&#xE721;' FontSize='13'/></Border>" +
+        "<Border x:Name='HeaderEdit' Grid.Column='2' VerticalAlignment='Center'><FontIcon x:Name='HeaderIcon' Glyph='&#xE70F;' FontSize='13'/></Border></Grid>" +
         "<Border x:Name='Body' Grid.Row='1'><Grid x:Name='Cells' HorizontalAlignment='Center' VerticalAlignment='Center'/></Border>" +
         "</Grid></Border></Viewbox></Grid></Border>";
 
@@ -247,6 +248,10 @@ internal static class SubGroupsElement
         var labels = Toggle(false);
         var size = Combo(LabelSizes, "12");
         var pos = Combo(LabelPositions, "Bottom");
+        var editButton = Toggle(true);
+        var searchPos = Combo(HeaderPositions, "Bottom");
+        var searchButton = Toggle(true);
+        var tooltips = Toggle(true);
         var applyAll = Toggle(looks.ContainsKey(SubGroupStore.AllKey));   // one shared look for every group inside this group
 
         // Preview of the selected group's popup (shown in "custom" mode only).
@@ -257,6 +262,7 @@ internal static class SubGroupsElement
         var hdrText = (TextBlock)pane.FindName("HeaderText");
         var hdrIcon = (FontIcon)pane.FindName("HeaderIcon");
         var hdrEdit = (Border)pane.FindName("HeaderEdit");
+        var hdrSearch = (Border)pane.FindName("HeaderSearch");
         var popupRoot = (Grid)pane.FindName("PopupRoot");
         var bodyBox = (Border)pane.FindName("Body");
         var cells = (Grid)pane.FindName("Cells");
@@ -283,12 +289,19 @@ internal static class SubGroupsElement
         custom.Children.Add(Card("Title", header));
         var headerPosCard = Card("Position", headerPos);
         custom.Children.Add(headerPosCard);
+        var editCard = Card("Edit button", editButton);
+        custom.Children.Add(editCard);
+        custom.Children.Add(Heading("Search"));
+        custom.Children.Add(Card("Position", searchPos));
+        var searchCard = Card("Show search button", searchButton);
+        custom.Children.Add(searchCard);
         custom.Children.Add(Heading("Label"));
         custom.Children.Add(Card("Show", labels));
         var sizeCard = Card("Size", size);
         var posCard = Card("Position", pos);
         custom.Children.Add(sizeCard);
         custom.Children.Add(posCard);
+        custom.Children.Add(Card("Tooltips", tooltips));
         list.Children.Add(custom);
         var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
@@ -387,6 +400,8 @@ internal static class SubGroupsElement
             Place();
             layoutCard.Opacity = headerPosCard.Opacity = header.IsOn ? 1.0 : 0.5;
             layout.IsEnabled = headerPos.IsEnabled = header.IsOn;
+            editCard.Opacity = searchCard.Opacity = header.IsOn ? 1.0 : 0.5;   // both buttons sit in the header
+            editButton.IsEnabled = searchButton.IsEnabled = header.IsOn;
             sizeCard.Opacity = posCard.Opacity = labels.IsOn ? 1.0 : 0.5;
             size.IsEnabled = pos.IsEnabled = labels.IsOn;
             FitHeight();
@@ -438,6 +453,7 @@ internal static class SubGroupsElement
             fg = new SolidColorBrush(isDark ? Windows.UI.Color.FromArgb(0xFF, 255, 255, 255) : Windows.UI.Color.FromArgb(0xE4, 0, 0, 0));
             hdrText.Foreground = fg;
             hdrIcon.Foreground = fg;
+            ((FontIcon)hdrSearch.Child).Foreground = fg;
             var tint = light ? Windows.UI.Color.FromArgb(0xFF, 0xF3, 0xF3, 0xF3) : Windows.UI.Color.FromArgb(0xFF, 0x2C, 0x2C, 0x2C);
             popup.Background = new AcrylicBrush { TintColor = tint, TintOpacity = 0.6, FallbackColor = Windows.UI.Color.FromArgb(0xD8, tint.R, tint.G, tint.B) };
             popup.BorderBrush = new SolidColorBrush(light ? Windows.UI.Color.FromArgb(0x26, 0, 0, 0) : Windows.UI.Color.FromArgb(0x33, 255, 255, 255));
@@ -527,7 +543,9 @@ internal static class SubGroupsElement
 
             hdr.Visibility = showHeader ? Visibility.Visible : Visibility.Collapsed;
             hdrText.Text = name;
-            hdrEdit.Padding = new Thickness(card ? 10 : 7);
+            hdrEdit.Padding = hdrSearch.Padding = new Thickness(card ? 10 : 7);
+            hdrEdit.Opacity = s.ShowEditButton ? 1 : 0;   // hidden keeps its space, as in the popup
+            hdrSearch.Opacity = s.ShowSearchButton ? 1 : 0;
             hdr.Margin = top ? (card ? new Thickness(15, 5, 5, 5) : new Thickness(10, 5, 5, -5))
                              : (card ? new Thickness(15, 1, 5, 5) : new Thickness(10, -5, 5, 5));
             Grid.SetRow(bodyBox, top ? 1 : 0);
@@ -627,6 +645,10 @@ internal static class SubGroupsElement
             header.IsOn = s.ShowHeader;
             headerPos.SelectedItem = HeaderPositions.Contains(s.HeaderPosition) ? s.HeaderPosition : "Top";
             labels.IsOn = s.ShowLabels;
+            editButton.IsOn = s.ShowEditButton;
+            searchButton.IsOn = s.ShowSearchButton;
+            tooltips.IsOn = s.ShowTooltips;
+            searchPos.SelectedItem = s.SearchPosition is "Top" or "Bottom" ? s.SearchPosition : headerPos.SelectedItem;
             size.SelectedItem = LabelSizes.Contains(s.LabelSize.ToString()) ? s.LabelSize.ToString() : "12";
             pos.SelectedItem = LabelPositions.Contains(s.LabelPosition) ? s.LabelPosition : "Bottom";
             Refresh();
@@ -647,6 +669,10 @@ internal static class SubGroupsElement
             s.Layout = header.IsOn ? layout.SelectedItem as string ?? "Default" : "Default";
             s.SortMode = sort.SelectedItem as string ?? "Manual";
             s.ShowLabels = labels.IsOn;
+            s.ShowEditButton = editButton.IsOn;
+            s.ShowSearchButton = searchButton.IsOn;
+            s.ShowTooltips = tooltips.IsOn;
+            s.SearchPosition = searchPos.SelectedItem as string;
             s.LabelSize = int.TryParse(size.SelectedItem as string, out int v) ? v : 12;
             s.LabelPosition = pos.SelectedItem as string ?? "Bottom";
             Refresh();
@@ -655,8 +681,9 @@ internal static class SubGroupsElement
             commit();
         }
 
-        foreach (var cb in new[] { mode, columns, icon, layout, sort, headerPos, size, pos }) cb.SelectionChanged += (_, _) => Changed();
+        foreach (var cb in new[] { mode, columns, icon, layout, sort, headerPos, searchPos, size, pos }) cb.SelectionChanged += (_, _) => Changed();
         header.Toggled += (_, _) => Changed();
+        foreach (var t in new[] { editButton, searchButton, tooltips }) t.Toggled += (_, _) => Changed();
         labels.Toggled += (_, _) => Changed();
         applyAll.Toggled += (_, _) =>
         {

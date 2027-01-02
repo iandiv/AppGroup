@@ -249,7 +249,7 @@
   "EditDlgNeedIcon": "Wähle ein Symbol aus.",
   "EditDlgNameExists": "Eine Gruppe mit diesem Namen ist bereits vorhanden.",
   "EditDlgImportant": "Wichtig",
-  "EditDlgRenameNote": "Zum Umbenennen einer Gruppe ist „Taskleiste erzwungen aktualisieren“ oder erneutes Anheften an die Taskleiste erforderlich.",
+  "EditDlgRenameNote": "An die Taskleiste angeheftete Symbole werden nach dem Umbenennen automatisch aktualisiert. Falls die Änderung nicht sichtbar ist, starte die Taskleiste neu oder hefte die Gruppe erneut an.",
   "EditDlgExtractFailed": "Das Symbol konnte nicht aus der EXE-Datei extrahiert werden.",
   "EditDlgConvertPngFailed": "Das extrahierte PNG konnte nicht in das ICO-Format konvertiert werden.",
   "EditDlgConvertImgFailed": "Das Bild konnte nicht in das ICO-Format konvertiert werden.",

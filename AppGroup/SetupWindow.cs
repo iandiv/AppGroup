@@ -156,6 +156,7 @@ namespace AppGroup {
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(titleBar);
             SystemBackdrop = new MicaBackdrop();
+            NativeMica.Apply(this, _root);
             Loc.FollowDirection(_root);
             ShowPage(0);
             ApplyPreviewTheme();

@@ -65,19 +65,29 @@
                                 <Grid x:Name="PreviewRoot">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
                                         <RowDefinition Height="*"/>
+                                        <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-                                    <Grid x:Name="PreviewHeader" Grid.Row="0" Visibility="Collapsed">
+                                    <Border x:Name="PreviewSearchBox" Visibility="Collapsed" Height="28" CornerRadius="4" BorderThickness="0,0,0,2"
+                                            Padding="8,0" Background="{ThemeResource ControlFillColorDefaultBrush}" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}">
+                                        <TextBlock x:Name="PreviewSearchText" FontSize="12" Opacity="0.7" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Grid x:Name="PreviewHeader" Grid.Row="1" Visibility="Collapsed">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock x:Name="PreviewHeaderText" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                                        <Border x:Name="PreviewHeaderEdit" Grid.Column="1" VerticalAlignment="Center">
+                                        <Border x:Name="PreviewHeaderSearch" Grid.Column="1" VerticalAlignment="Center">
+                                            <FontIcon x:Name="PreviewHeaderSearchIcon" Glyph="&#xE721;" FontSize="13"/>
+                                        </Border>
+                                        <Border x:Name="PreviewHeaderEdit" Grid.Column="2" VerticalAlignment="Center">
                                             <FontIcon x:Name="PreviewHeaderIcon" Glyph="&#xE70F;" FontSize="13"/>
                                         </Border>
                                     </Grid>
-                                    <ScrollViewer x:Name="PreviewScroll" Grid.Row="1" CornerRadius="0"
+                                    <ScrollViewer x:Name="PreviewScroll" Grid.Row="2" CornerRadius="0"
                                                       VerticalContentAlignment="Center" HorizontalScrollMode="Disabled"
                                                       VerticalScrollBarVisibility="Auto">
                                         <Grid x:Name="PreviewGrid" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -224,6 +234,47 @@
                                     <TextBlock local:Loc.Uid="EditGroupEditButton" Style="{StaticResource RowLabel}"/>
                                     <ToggleSwitch x:Name="ShowEditButtonSwitch" Grid.Column="1" IsOn="True" IsEnabled="False" OnContent="" OffContent="" MinWidth="0"
                                   VerticalAlignment="Center" Toggled="ShowEditButtonSwitch_Toggled"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- ───── Search ───── -->
+                            <TextBlock local:Loc.Uid="EditGroupSearch" Text="Search" Style="{StaticResource SectionTitle}"/>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock local:Loc.Uid="EditGroupSearchPosition" Text="Position" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="SearchPositionComboBox" Grid.Column="1" MinWidth="140" SelectionChanged="CustomizePreview_SelectionChanged">
+                                        <ComboBoxItem Tag="Top" local:Loc.Uid="EditComboHeaderTop" Content="Top"/>
+                                        <ComboBoxItem Tag="Bottom" local:Loc.Uid="EditComboHeaderBottom" Content="Bottom" IsSelected="True"/>
+                                    </ComboBox>
+                                </Grid>
+                            </Border>
+
+                            <Border x:Name="ShowSearchButtonPanel" Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock local:Loc.Uid="EditGroupSearchButton" Text="Search button" Style="{StaticResource RowLabel}"/>
+                                    <ToggleSwitch x:Name="ShowSearchButtonSwitch" Grid.Column="1" IsOn="True" OnContent="" OffContent="" MinWidth="0"
+                                  VerticalAlignment="Center" Toggled="SearchOption_Toggled"/>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock local:Loc.Uid="EditGroupSearchPreview" Text="Preview open search" Style="{StaticResource RowLabel}"/>
+                                    <ToggleSwitch x:Name="PreviewSearchSwitch" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
+                                  VerticalAlignment="Center" Toggled="SearchOption_Toggled"/>
                                 </Grid>
                             </Border>
 

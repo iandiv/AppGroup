@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -48,6 +49,8 @@ namespace AppGroup {
         public bool OpenDirectly { get; set; } = true;
         public bool ShowTooltips { get; set; } = true;
         public bool ShowEditButton { get; set; } = true;
+        public string SearchPosition { get; set; } = "Header";   // "Header", "Top" or "Bottom"
+        public bool ShowSearchButton { get; set; } = true;
 
         public bool ShowOnTray { get; set; } = false;
         public string SortMode { get; set; } = "Manual";
@@ -77,6 +80,7 @@ namespace AppGroup {
         }
         public event PropertyChangedEventHandler PropertyChanged;
         public bool IsSubgroup { get; set; }
+        public Visibility SubgroupVisibility => IsSubgroup ? Visibility.Visible : Visibility.Collapsed;
         public string SubgroupName { get; set; }
 
         public bool IsFolder { get; set; }
@@ -185,6 +189,11 @@ namespace AppGroup {
             $@"<Ellipse Width=""9"" Height=""9"" Fill=""{{Binding DotBrush}}"" Stroke=""#B0000000"" StrokeThickness=""1""
                      HorizontalAlignment=""Right"" VerticalAlignment=""Top"" Margin=""{margin}""
                      IsHitTestVisible=""False"" Visibility=""{{Binding DotVisibility}}"" />";
+        // Arrow chip on the icon's bottom-right corner: marks an item that opens a subgroup.
+        private const string SubgroupChip = @"<Border Width=""13"" Height=""13"" CornerRadius=""4"" HorizontalAlignment=""Right"" VerticalAlignment=""Bottom""
+    Margin=""0,0,-4,-3"" IsHitTestVisible=""False"" Visibility=""{Binding SubgroupVisibility}"" Background=""{ThemeResource AccentFillColorDefaultBrush}"">
+    <FontIcon Glyph=""&#xE76C;"" FontSize=""8"" Foreground=""{ThemeResource TextOnAccentFillColorPrimaryBrush}""/>
+</Border>";
         private const string HotBg = @"<Border Visibility=""{Binding HotVisibility}"" CornerRadius=""5"" Margin=""-4"" Background=""{ThemeResource SubtleFillColorSecondaryBrush}"" IsHitTestVisible=""False""/>";
         private ItemsPanelTemplate _panelTemplate;
         private ItemsPanelTemplate _panelTemplateWithLabel;
@@ -251,7 +260,9 @@ namespace AppGroup {
             this.Title = "Popup Window";
 
             _windowHelper = new WindowHelper(this);
-            _windowHelper.SetSystemBackdrop(WindowHelper.BackdropType.AcrylicBase);
+            ApplyDwmAcrylic();
+            MainGrid.Loaded += (_, _) => ApplyDwmAcrylic();
+            MainGrid.ActualThemeChanged += (_, _) => ApplyDwmAcrylic();
             _windowHelper.IsMaximizable = false;
             _windowHelper.IsMinimizable = false;
             _windowHelper.IsResizable = true;
@@ -279,6 +290,23 @@ namespace AppGroup {
             this.Activated += Window_Activated;
             MainGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnAnyPointerPressed), true);
             HookExtensionActions();
+            ScrollView.SizeChanged += (_, _) => FitGridHeight();
+            AddSearchHotkey();
+        }
+        // Ctrl+F opens the search, also in popups without a header
+        private void AddSearchHotkey() {
+            var accelerator = new Microsoft.UI.Xaml.Input.KeyboardAccelerator {
+                Modifiers = Windows.System.VirtualKeyModifiers.Control,
+                Key = Windows.System.VirtualKey.F
+            };
+            accelerator.Invoked += (_, args) => {
+                if (_gridView == null) return;
+                args.Handled = true;
+                ShowSearch();
+            };
+            MainGrid.KeyboardAccelerators.Add(accelerator);
+            // otherwise a "Ctrl+F" tooltip follows the pointer over the whole popup
+            MainGrid.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
         }
         private void HookExtensionActions() {
             if (_extActionsHooked) return;
@@ -478,10 +506,8 @@ namespace AppGroup {
             NativeMethods.ShowWindow(hWnd, NativeMethods.SW_SHOWNOACTIVATE);
             Debug.WriteLine($"[Slide] topmost={IsTopmost(hWnd)} isForeground={NativeMethods.GetForegroundWindow() == hWnd}");
 
-            int intervalMs = GetRefreshIntervalMs(hWnd);
-            int durationMs = 200;
-            int steps = Math.Max(1, durationMs / intervalMs);
-            int currentStep = 0;
+            const int durationMs = 200;
+            var clock = Stopwatch.StartNew();
             int lastX = startX;
             int lastY = startY;
 
@@ -493,14 +519,14 @@ namespace AppGroup {
                 while (true) {
                     if (cts.IsCancellationRequested || slideSeq != Volatile.Read(ref _slideSeq)) break;
 
-                    currentStep++;
-                    double t = (double)currentStep / steps;
-                    double ease = currentStep >= steps ? 1.0 : 1 - Math.Pow(2, -10 * t);
+                    // time based: a late frame skips ahead instead of stretching the slide
+                    double t = Math.Min(1.0, clock.Elapsed.TotalMilliseconds / durationMs);
+                    double ease = 1 - Math.Pow(1 - t, 3);
 
                     int currentX = (int)Math.Round(startX + (finalX - startX) * ease);
                     int currentY = (int)Math.Round(startY + (finalY - startY) * ease);
 
-                    if (currentStep >= steps) {
+                    if (t >= 1) {
                         currentX = finalX;
                         currentY = finalY;
                     }
@@ -533,7 +559,7 @@ namespace AppGroup {
                         });
                     }
 
-                    if (currentStep >= steps) {
+                    if (t >= 1) {
                         if (!isSubPopup)
                             lock (_zLock) {
                                 if (!cts.IsCancellationRequested && slideSeq == Volatile.Read(ref _slideSeq))
@@ -625,7 +651,7 @@ namespace AppGroup {
 
         private void StartBadgeRefresh() {
             if (!ExtensionManager.HasDecorators(BadgeTarget)) return;
-            RefreshBadges();
+            _ = RefreshBadgesAfterShownAsync(_iconLoadCts.Token);   // was: RefreshBadges();
             if (_badgeTimer == null) {
                 _badgeTimer = DispatcherQueue.CreateTimer();
                 _badgeTimer.Interval = TimeSpan.FromSeconds(2);
@@ -640,6 +666,14 @@ namespace AppGroup {
                 };
             }
             if (!_badgeTimer.IsRunning) _badgeTimer.Start();
+        }
+
+        private async Task RefreshBadgesAfterShownAsync(CancellationToken token) {
+            if (PopupItems.Count == 0) return;
+            await _windowShown.Task;
+            await _slideTask;
+            await Task.Delay(250);   // let the content animation finish (my estimate)
+            if (!token.IsCancellationRequested) RefreshBadges();
         }
 
         private void RefreshBadges() {
@@ -718,13 +752,22 @@ namespace AppGroup {
         }
 
         private IntPtr SubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, IntPtr uIdSubclass, IntPtr dwRefData) {
-            if (msg == 0x0047 /* WM_WINDOWPOSCHANGED */) {
-                var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
-                if (wp.x < 100 && wp.y < 100 && this.AppWindow.IsVisible)
-                    Debug.WriteLine($"[WP] {DateTime.Now:ss.fff} x={wp.x} y={wp.y} {wp.cx}x{wp.cy} flags=0x{wp.flags:X} group={_groupFilter} items={PopupItems.Count}\n{Environment.StackTrace}");
+            if (msg == 0x0231) {
+                DispatcherQueue.TryEnqueue(() => {
+                    RemoveSearchFocus();
+                });
             }
-            else if (msg == 0x0018 /* WM_SHOWWINDOW */ && wParam != IntPtr.Zero)
-                Debug.WriteLine($"[SHOW] {DateTime.Now:ss.fff} group={_groupFilter} items={PopupItems.Count}\n{Environment.StackTrace}");
+            if (msg == 0x0014 /* WM_ERASEBKGND */) {
+                EraseToAcrylic(hWnd, wParam);
+                return (IntPtr)1;
+            }
+            //if (msg == 0x0047 /* WM_WINDOWPOSCHANGED */) {
+            //    var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+            //    if (wp.x < 100 && wp.y < 100 && this.AppWindow.IsVisible)
+            //        Debug.WriteLine($"[WP] {DateTime.Now:ss.fff} x={wp.x} y={wp.y} {wp.cx}x{wp.cy} flags=0x{wp.flags:X} group={_groupFilter} items={PopupItems.Count}\n{Environment.StackTrace}");
+            //}
+            //else if (msg == 0x0018 /* WM_SHOWWINDOW */ && wParam != IntPtr.Zero)
+            //    Debug.WriteLine($"[SHOW] {DateTime.Now:ss.fff} group={_groupFilter} items={PopupItems.Count}\n{Environment.StackTrace}");
             if (msg == NativeMethods.WM_COPYDATA) {
                 try {
                     NativeMethods.COPYDATASTRUCT cds = (NativeMethods.COPYDATASTRUCT)Marshal.PtrToStructure(
@@ -783,10 +826,11 @@ namespace AppGroup {
             return NativeMethods.DefSubclassProc(hWnd, msg, wParam, lParam);
         }
 
+        [Conditional("DEBUG")]
         private void Trace(string tag) {
             NativeMethods.GetWindowRect(this.GetWindowHandle(), out var r);
-            Debug.WriteLine($"[T {DateTime.Now:ss.fff}] {tag} | inst={GetHashCode()} group={_groupFilter} vis={AppWindow.IsVisible} " +
-                $"rect={r.left},{r.top} {r.right - r.left}x{r.bottom - r.top} open={_isPopupCurrentlyOpen} closing={_isClosing} loaded={_isLoaded} items={PopupItems.Count}");
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "appgroup_perf.log"),
+    $"[T {DateTime.Now:ss.fff}] {tag} group={_groupFilter}\n");
         }
         private static readonly SemaphoreSlim _openGate = new(1, 1);
 
@@ -842,9 +886,10 @@ namespace AppGroup {
             _openWasClick = fromClick;
             _ = Task.Run(() => Program.RecordLastGroup(groupName));
             // Pinned-icon click: no point was sent, so snap the raw click to the center of the group's taskbar button
+            Task<NativeMethods.POINT?> locate = null;
             if (fromClick && at == null && _parentPopup == null && IsPointOnTaskbar(_lastClickPos)) {
                 var click = _lastClickPos;
-                at = await Task.Run(() => {
+                locate = Task.Run(() => {
                     try {
                         return TaskbarButtonLocator.TryFind(groupName, click.X, click.Y, out int sx, out int sy)
                             ? new NativeMethods.POINT { X = sx, Y = sy }
@@ -853,27 +898,48 @@ namespace AppGroup {
                     catch { return (NativeMethods.POINT?)null; }
                 });
             }
-            _receivedCursorPos = at ?? _lastClickPos;
-            _openAnchor = at ?? _lastClickPos;
             int seq = ++_openSeq;
 
             var tray = NativeMethods.FindWindow("Shell_TrayWnd", null);
             if (tray != IntPtr.Zero) NativeMethods.ForceForegroundWindow(tray);
             await Task.Delay(30);
+            // before our window is activated: Window_Activated can start loading, and it needs the position
+            Trace("delay-done");                      // new
+            if (locate != null) at = await locate;
+            Trace("located");                         // new
+
+            _receivedCursorPos = at ?? _lastClickPos;
+            _openAnchor = at ?? _lastClickPos;
             NativeMethods.ForceForegroundWindow(this.GetWindowHandle());
             Trace("after-force-fg");
             await LoadConfiguration();
 
             _isLoaded = true;
             _hasBeenLoaded = true;
+            TakeKeyboardFocus();
 
             releaseGate?.Invoke();   // the open is done; the focus check below must not block the next press
 
             await Task.Delay(250);
             if (seq != _openSeq) return;
+            // again, once the slide-up is over; never pull focus back from another window
+            if (NativeMethods.GetForegroundWindow() == this.GetWindowHandle()) TakeKeyboardFocus();
             if (_parentPopup == null && _isPopupCurrentlyOpen && !_isClosing && !_folderOpening &&
                 !IsAnywhereInChain(NativeMethods.GetForegroundWindow()))
                 CloseAllPopups();
+        }
+        // The popup is shown without activation, so keys (Ctrl+F) would not reach it until it is clicked
+        private void TakeKeyboardFocus() {
+            if (!_isPopupCurrentlyOpen || _isClosing) return;
+            var hwnd = this.GetWindowHandle();
+            NativeMethods.ForceForegroundWindow(hwnd);
+            // WinUI reads keys through a child window. The popup is usually foreground already, so nothing
+            // above moves Win32 focus into that child the way a click does.
+            var bridge = NativeMethods.FindWindowEx(hwnd, IntPtr.Zero, "Microsoft.UI.Content.DesktopChildSiteBridge", null);
+            if (bridge != IntPtr.Zero) NativeMethods.SetFocus(bridge);
+            MainGrid.IsTabStop = true;   // something to focus that draws no focus rectangle
+            bool focused = MainGrid.Focus(FocusState.Programmatic);
+            Debug.WriteLine($"[Focus] bridge={bridge != IntPtr.Zero} xaml={focused} foreground={NativeMethods.GetForegroundWindow() == hwnd}");
         }
         private static bool IsPointOnTaskbar(NativeMethods.POINT p) {
             foreach (var cls in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" }) {
@@ -907,7 +973,7 @@ namespace AppGroup {
                 return;
             }
 
-            MainGrid.Background = null;
+            MainGrid.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);   // looks like none, but still gets clicks
 
             ElementTheme resolvedTheme = popupTheme switch {
                 "Light" => ElementTheme.Light,
@@ -966,8 +1032,10 @@ namespace AppGroup {
  Background=""Transparent""
           ToolTipService.ToolTip=""{{Binding TipText}}"">
 {HotBg}
-        <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
-             Stretch=""Uniform"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Margin=""{iconPad}"" />
+        <Grid Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Margin=""{iconPad}"">
+            <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+            {SubgroupChip}
+        </Grid>
   {BadgeDot}
     {NotifDotXaml("0,5,5,0")} 
 </Grid>
@@ -976,7 +1044,7 @@ namespace AppGroup {
             _panelTemplate = (ItemsPanelTemplate)XamlReader.Load(
                 $@"<ItemsPanelTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
                 xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
-                <ItemsWrapGrid Orientation=""Horizontal""
+                <ItemsWrapGrid CacheLength=""0"" Orientation=""Horizontal""
                               ItemWidth=""{EFFECTIVE_BUTTON_WIDTH}"" ItemHeight=""{EFFECTIVE_BUTTON_WIDTH}""
                               HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
             </ItemsPanelTemplate>");
@@ -1018,8 +1086,10 @@ namespace AppGroup {
     {HotBg}
     <StackPanel VerticalAlignment=""Center"" HorizontalAlignment=""Center""
                 Width=""{BUTTON_SIZE_WITH_LABEL}"" Height=""{BUTTON_SIZE_WITH_LABEL}"">
-        <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
-               Stretch=""Uniform"" HorizontalAlignment=""Center"" Margin=""4,6,4,2"" />
+        <Grid Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}"" HorizontalAlignment=""Center"" Margin=""4,6,4,2"">
+            <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+            {SubgroupChip}
+        </Grid>
         <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fontSize}""
                    TextTrimming=""CharacterEllipsis"" TextAlignment=""Center""
                    HorizontalAlignment=""Center"" MaxWidth=""{BUTTON_SIZE_WITH_LABEL - 4}"" Opacity=""0.9"" />
@@ -1032,7 +1102,7 @@ namespace AppGroup {
             _panelTemplateWithLabel = (ItemsPanelTemplate)XamlReader.Load(
                 $@"<ItemsPanelTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
                 xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
-                <ItemsWrapGrid Orientation=""Horizontal""
+                <ItemsWrapGrid CacheLength=""0"" Orientation=""Horizontal""
                               ItemWidth=""{EFFECTIVE_BUTTON_WIDTH_WITH_LABEL}""
                               ItemHeight=""{EFFECTIVE_BUTTON_WIDTH_WITH_LABEL}""
                               HorizontalAlignment=""Center"" VerticalAlignment=""Center""/>
@@ -1046,8 +1116,10 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
     {HotBg}
     <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"" HorizontalAlignment=""Left"">
         <Grid Height=""{BUTTON_HEIGHT_HORIZONTAL_LABEL}"">
-            <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
-                   Stretch=""Uniform"" VerticalAlignment=""Center"" Margin=""8,0,8,0"" />
+            <Grid Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}"" VerticalAlignment=""Center"" Margin=""8,0,8,0"">
+            <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+            {SubgroupChip}
+        </Grid>
             {BadgeDot}
     {NotifDotXaml("0,5,5,0")}
         </Grid>
@@ -1062,7 +1134,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             _panelTemplateHorizontalLabel = (ItemsPanelTemplate)XamlReader.Load(
                 $@"<ItemsPanelTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
                 xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
-                <ItemsWrapGrid Orientation=""Horizontal""
+                <ItemsWrapGrid CacheLength=""0"" Orientation=""Horizontal""
                               ItemWidth=""{BUTTON_WIDTH_HORIZONTAL_LABEL + (BUTTON_MARGIN * 2)}""
                               ItemHeight=""{EFFECTIVE_BUTTON_HEIGHT_HORIZONTAL}""
                               HorizontalAlignment=""Left"" VerticalAlignment=""Center""/>
@@ -1114,19 +1186,57 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                             return;
                         }
                     }
-                    await InitializeWindow();
-                    await CreateDynamicContent();
+                    var timer = Stopwatch.StartNew();
+                    var show = await InitializeWindow();
+                    bool drawFirst = false;
+                    Debug.WriteLine($"[Perf] init {timer.ElapsedMilliseconds}ms");
+                    try {
+                        await CreateDynamicContent();
+                        Trace("content-done");
+                        Debug.WriteLine($"[Perf] content {timer.ElapsedMilliseconds}ms");
 
-                    if (!string.IsNullOrEmpty(_groupFilter)) {
-                        var filteredGroup = _groups.FirstOrDefault(g =>
-                            g.Value.GroupName.Equals(_groupFilter, StringComparison.OrdinalIgnoreCase));
-                        if (filteredGroup.Key != null) {
-                            string headerPosition = filteredGroup.Value.HeaderPosition ?? "Top";
-                            string layout = filteredGroup.Value.Layout ?? "Default";
-                            _isCardLayout = (layout == "Card");
-                            bool groupHeader = filteredGroup.Value.GroupHeader;
+                        if (!string.IsNullOrEmpty(_groupFilter)) {
+                            var filteredGroup = _groups.FirstOrDefault(g =>
+                                g.Value.GroupName.Equals(_groupFilter, StringComparison.OrdinalIgnoreCase));
+                            if (filteredGroup.Key != null) {
+                                string headerPosition = filteredGroup.Value.HeaderPosition ?? "Top";
+                                string layout = filteredGroup.Value.Layout ?? "Default";
+                                _isCardLayout = (layout == "Card");
+                                bool groupHeader = filteredGroup.Value.GroupHeader;
 
-                            ApplyGroupLayout(headerPosition, layout, groupHeader);
+                                ApplyGroupLayout(headerPosition, layout, groupHeader);
+                            }
+                        }
+                        // without the content animation, have the grid in the first frame instead of popping in mid-slide
+                        drawFirst = !(await SettingsHelper.LoadSettingsAsync()).EnableContentSlideAnimation;
+                        if (drawFirst) GridPanel.Opacity = 1;
+                        MainGrid.UpdateLayout();   // create the item containers now, not during the slide
+                        Trace("layout-done");
+                        Trace($"built {(_gridView?.ItemsPanelRoot as Panel)?.Children.Count} of {PopupItems.Count}, capped={_heightCapped}");   // new
+                        await ElementCompositionPreview.GetElementVisual(MainGrid).Compositor.RequestCommitAsync();
+                        Trace("layout-commit");    // new
+                        Debug.WriteLine($"[Perf] layout {timer.ElapsedMilliseconds}ms, {PopupItems.Count} items, {(_gridView?.ItemsPanelRoot as Panel)?.Children.Count} built, max height {_gridView?.MaxHeight:0}");
+                    }
+                    finally {
+                        // skip if the popup was closed while the content was being built
+                        if (!_disposed && (_parentPopup != null || _isPopupCurrentlyOpen)) {
+                            // A hidden window has drawn nothing yet: show it cloaked (invisible) until it has,
+                            // or the slide starts on a blurry frame. Same as the folder popup.
+                            var hwnd = this.GetWindowHandle();
+                            SetCloak(hwnd, true);
+                            NativeMethods.ShowWindow(hwnd, NativeMethods.SW_SHOWNOACTIVATE);
+                            await ElementCompositionPreview.GetElementVisual(MainGrid).Compositor.RequestCommitAsync();
+                            Trace("cloaked-commit");   // new
+                            //await Task.Delay(30);
+                            Trace("before-slide");     // new
+                            if (!_disposed && (_parentPopup != null || _isPopupCurrentlyOpen)) {   // not closed meanwhile
+                                show();
+                                Trace("shown");
+                                RefreshFrame();
+                                _windowShown.TrySetResult();
+                            }
+                            else this.Hide();
+                            SetCloak(hwnd, false);
                         }
                     }
                 }
@@ -1138,18 +1248,23 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 Interlocked.Exchange(ref _isLoadingConfig, 0);
             }
         }
+        private static void SetCloak(IntPtr hWnd, bool on) {
+            int value = on ? 1 : 0;
+            NativeMethods.DwmSetWindowAttribute(hWnd, 13 /* DWMWA_CLOAK */, ref value, sizeof(int));
+        }
 
         private async Task CreateDynamicContent() {
             UnsubscribeGridViewHandlers();
             PopupItems.Clear();
             GridPanel.Children.Clear();
             HeaderText.Text = "";
+            ResetSearch();   // the window is reused: every open starts without a search
             _anyGroupDisplayed = false;
             GridPanel.RenderTransform = null;
             GridPanel.Opacity = 0;
             _iconLoadCts.Cancel();
             _iconLoadCts = new CancellationTokenSource();
-
+            _badgeTimer?.Stop();
             // Fix: snapshot _groups locally. The field can be nulled by a concurrent
             // deactivation/cleanup (queued via DispatcherQueue) while this loop is
             // suspended at the `await LoadGridItems` below, during rapid open/close.
@@ -1171,11 +1286,21 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     Header.Visibility = Visibility.Collapsed;
                     ScrollView.Margin = new Thickness(0, 5, 0, 5);
                 }
+                HeaderEditButton.Visibility = group.Value.GroupHeader ? Visibility.Visible : Visibility.Collapsed;
 
                 // Hidden, not collapsed: it keeps its space, so the header (and the popup height) stays the same.
-                HeaderEditButton.Opacity = group.Value.ShowEditButton ? 1 : 0;
-                HeaderEditButton.IsHitTestVisible = group.Value.ShowEditButton;
-                HeaderEditButton.IsTabStop = group.Value.ShowEditButton;
+                bool editButton = group.Value.GroupHeader && group.Value.ShowEditButton;
+                _editButtonShown = editButton;
+                HeaderEditButton.Opacity = editButton ? 1 : 0;
+                HeaderEditButton.IsHitTestVisible = editButton;
+                HeaderEditButton.IsTabStop = editButton;
+                // the box sits inside the header when both are set to the same side
+                string headerSide = group.Value.HeaderPosition ?? "Top";
+                _searchSide = group.Value.SearchPosition is "Top" or "Bottom" ? group.Value.SearchPosition : headerSide;
+                _searchInHeader = group.Value.GroupHeader && _searchSide == headerSide;
+                bool searchButton = group.Value.GroupHeader && group.Value.ShowSearchButton;
+                HeaderSearchButton.Opacity = searchButton ? 1 : 0;   // keeps its space, like the edit button
+                HeaderSearchButton.IsHitTestVisible = HeaderSearchButton.IsTabStop = searchButton;
                 _showTooltips = group.Value.ShowTooltips;
 
                 bool useHorizontalLabels = _showLabels && _labelPosition == "Right";
@@ -1206,20 +1331,28 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     ItemsPanel = selectedPanelTemplate,
                     ItemContainerStyle = GetGridItemStyle(),
                 };
-                _gridView.ItemContainerTransitions = null;
-                _gridView.Transitions = null;
 
+                _gridView.ItemContainerTransitions = new TransitionCollection {
+            new RepositionThemeTransition { IsStaggeringEnabled = false }
+        };
                 _gridView.RightTapped += GridView_RightTapped;
                 _gridView.DragItemsCompleted += GridView_DragItemsCompleted;
                 _gridView.ItemClick += GridView_ItemClick;
+                HookPressAnimation(_gridView);
+                // tag subgroup items so the Hover Open extension can find them; set on every reuse of a container
+                _gridView.ContainerContentChanging += (_, e) => Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(
+                    e.ItemContainer, e.Item is PopupItem { IsSubgroup: true } ? "AppGroupSubgroup" : "");
 
                 var currentGridView = _gridView;
                 await LoadGridItems(group.Value.Path);
                 if (currentGridView == null) return;
 
                 currentGridView.ItemsSource = PopupItems;
-                GridPanel.Children.Add(currentGridView);
+                Trace("source-set");   // new
                 _gridView = currentGridView;
+                FitGridHeight();   // before the first layout, or every item gets built
+                GridPanel.Children.Add(currentGridView);
+                Trace("grid-added");   // new
 
                 if (!_anyGroupDisplayed) {
                     GridPanel.Children.Add(new TextBlock {
@@ -1233,8 +1366,138 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 }
             }
             StartBadgeRefresh();
+            Trace("badges-done");
         }
 
+        //        private async Task CreateDynamicContent() {
+        //            UnsubscribeGridViewHandlers();
+        //            PopupItems.Clear();
+        //            GridPanel.Children.Clear();
+        //            HeaderText.Text = "";
+        //            ResetSearch();   // the window is reused: every open starts without a search
+        //            _anyGroupDisplayed = false;
+        //            GridPanel.RenderTransform = null;
+        //            GridPanel.Opacity = 0;
+        //            _iconLoadCts.Cancel();
+        //            _iconLoadCts = new CancellationTokenSource();
+
+        //            // Fix: snapshot _groups locally. The field can be nulled by a concurrent
+        //            // deactivation/cleanup (queued via DispatcherQueue) while this loop is
+        //            // suspended at the `await LoadGridItems` below, during rapid open/close.
+        //            var groupsSnapshot = _groups;
+        //            if (groupsSnapshot == null) return;
+
+        //            foreach (var group in groupsSnapshot) {
+        //                if (_groupFilter != null && !group.Value.GroupName.Equals(_groupFilter, StringComparison.OrdinalIgnoreCase))
+        //                    continue;
+
+        //                _anyGroupDisplayed = true;
+
+        //                if (group.Value.GroupHeader) {
+        //                    Header.Visibility = Visibility.Visible;
+        //                    HeaderText.Text = group.Value.GroupName;
+        //                    ScrollView.Margin = new Thickness(0, 0, 0, 5);
+        //                }
+        //                else {
+        //                    Header.Visibility = Visibility.Collapsed;
+        //                    ScrollView.Margin = new Thickness(0, 5, 0, 5);
+        //                }
+        //                HeaderEditButton.Visibility = group.Value.GroupHeader ? Visibility.Visible : Visibility.Collapsed;
+
+        //                // Hidden, not collapsed: it keeps its space, so the header (and the popup height) stays the same.
+        //                bool editButton = group.Value.GroupHeader && group.Value.ShowEditButton;
+        //                _editButtonShown = editButton;
+        //                HeaderEditButton.Opacity = editButton ? 1 : 0;
+        //                HeaderEditButton.IsHitTestVisible = editButton;
+        //                HeaderEditButton.IsTabStop = editButton;
+        //                // the box sits inside the header when both are set to the same side
+        //                string headerSide = group.Value.HeaderPosition ?? "Top";
+        //                _searchSide = group.Value.SearchPosition is "Top" or "Bottom" ? group.Value.SearchPosition : headerSide;
+        //                _searchInHeader = group.Value.GroupHeader && _searchSide == headerSide;
+        //                bool searchButton = group.Value.GroupHeader && group.Value.ShowSearchButton;
+        //                HeaderSearchButton.Opacity = searchButton ? 1 : 0;   // keeps its space, like the edit button
+        //                HeaderSearchButton.IsHitTestVisible = HeaderSearchButton.IsTabStop = searchButton;
+        //                _showTooltips = group.Value.ShowTooltips;
+
+        //                bool useHorizontalLabels = _showLabels && _labelPosition == "Right";
+        //                DataTemplate selectedItemTemplate;
+        //                ItemsPanelTemplate selectedPanelTemplate;
+
+        //                if (useHorizontalLabels) {
+        //                    selectedItemTemplate = _itemTemplateHorizontalLabel;
+        //                    selectedPanelTemplate = _panelTemplateHorizontalLabel;
+        //                }
+        //                else if (_showLabels) {
+        //                    selectedItemTemplate = _itemTemplateWithLabel;
+        //                    selectedPanelTemplate = _panelTemplateWithLabel;
+        //                }
+        //                else {
+        //                    selectedItemTemplate = _itemTemplate;
+        //                    selectedPanelTemplate = _panelTemplate;
+        //                }
+
+        //                _gridView = new GridView {
+        //                    SelectionMode = ListViewSelectionMode.None,
+        //                    IsItemClickEnabled = true,
+        //                    HorizontalAlignment = HorizontalAlignment.Left,
+        //                    CanDragItems = true,
+        //                    CanReorderItems = _sortMode != "Alphabetical",   // changed from: true
+        //                    AllowDrop = true,
+        //                    ItemTemplate = selectedItemTemplate,
+        //                    ItemsPanel = selectedPanelTemplate,
+        //                    ItemContainerStyle = GetGridItemStyle(),
+        //                };
+        //                //_gridView.ItemContainerTransitions = null;
+        //                //_gridView.Transitions = null;
+
+        //                _gridView.ItemContainerTransitions = new TransitionCollection {
+        //    new RepositionThemeTransition { IsStaggeringEnabled = false }
+        //};
+        //                _gridView.RightTapped += GridView_RightTapped;
+        //                _gridView.DragItemsCompleted += GridView_DragItemsCompleted;
+        //                _gridView.ItemClick += GridView_ItemClick;
+
+        //                var currentGridView = _gridView;
+        //                await LoadGridItems(group.Value.Path);
+        //                if (currentGridView == null) return;
+
+        //                currentGridView.ItemsSource = PopupItems;
+        //                _gridView = currentGridView;
+        //                FitGridHeight();   // before the first layout, or every item gets built
+        //                GridPanel.Children.Add(currentGridView);
+
+        //                if (!_anyGroupDisplayed) {
+        //                    GridPanel.Children.Add(new TextBlock {
+        //                        Text = Loc.T("PopupNoGroupMatch", _groupFilter),
+        //                        Margin = new Thickness(10),
+        //                        TextWrapping = TextWrapping.Wrap,
+        //                        HorizontalAlignment = HorizontalAlignment.Center,
+        //                        TextAlignment = TextAlignment.Center
+        //                    });
+        //                    this.AppWindow.Resize(new SizeInt32(250, 120));
+        //                }
+        //            }
+        //            StartBadgeRefresh();
+        //        }
+
+
+        // A ScrollViewer offers unlimited height, so the GridView would build every item. In a full-height popup
+        // it is limited to the visible space: it then scrolls itself and only builds the items near view.
+        private void FitGridHeight() {
+            if (_gridView == null || !_heightCapped) return;
+            double around = GridPanel.Margin.Top + GridPanel.Margin.Bottom + GridPanel.Padding.Top + GridPanel.Padding.Bottom
+                + ScrollView.BorderThickness.Top + ScrollView.BorderThickness.Bottom;
+            double space = ScrollView.ActualHeight - Math.Max(0, around);
+            if (space > 0) _gridView.MaxHeight = space;
+        }
+
+        private static ScrollViewer InnerScrollViewer(DependencyObject parent) {
+            for (int i = 0; parent != null && i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent); i++) {
+                var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
+                if ((child as ScrollViewer ?? InnerScrollViewer(child)) is { } found) return found;
+            }
+            return null;
+        }
 
         private void UnsubscribeGridViewHandlers() {
             if (_gridView != null) {
@@ -1366,7 +1629,8 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
         // }
 
-        private async Task InitializeWindow() {
+        private async Task<Action> InitializeWindow() {
+            Trace("init-start");
             var settings = await SettingsHelper.LoadSettingsAsync();
             int maxPathItems = 1;
             int maxColumns = 1;
@@ -1394,7 +1658,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
             if (foundGroup) {
                 maxPathItems = filteredGroup.Value.Path.Count;
-                maxColumns = filteredGroup.Value.GroupCol;
+                maxColumns = JsonConfigHelper.ResolveColumns(filteredGroup.Value.GroupCol, maxPathItems);
                 groupHeader = filteredGroup.Value.GroupHeader;
                 iconGroup = filteredGroup.Value.GroupIcon;
                 _showLabels = filteredGroup.Value.ShowLabels;
@@ -1413,12 +1677,13 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 if (ApplyIconSize("Normal")) InitializeTemplates();
                 foreach (var group in _groups.Values) {
                     maxPathItems = Math.Max(maxPathItems, group.Path.Count);
-                    maxColumns = Math.Max(maxColumns, group.GroupCol);
+                    maxColumns = Math.Max(maxColumns, JsonConfigHelper.ResolveColumns(group.GroupCol, group.Path.Count));
                 }
                 _currentColumns = maxColumns;
             }
 
             //DispatcherQueue.TryEnqueue(() => ApplyGroupLayout(headerPosition, layout, groupHeader));
+            _beforeSearch = null;   // the popup is being sized afresh
             ApplyGroupLayout(headerPosition, layout, groupHeader);
             MainGrid.UpdateLayout();
             bool useHorizontalLabels = _showLabels && _labelPosition == "Right";
@@ -1451,7 +1716,8 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             if (layout == "Card" && groupHeader) finalHeight += (int)(15 * scaleFactor);
             int screenHeight = (int)DisplayArea.Primary.WorkArea.Height;
             int maxAllowedHeight = screenHeight - 30;
-            if (finalHeight > maxAllowedHeight) finalHeight = maxAllowedHeight;
+            _heightCapped = finalHeight > maxAllowedHeight;
+            if (_heightCapped) finalHeight = maxAllowedHeight;
 
             NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
             _windowHelper.SetSize(finalWidth, finalHeight);
@@ -1459,7 +1725,9 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
 
             var compositor = ElementCompositionPreview.GetElementVisual(MainGrid).Compositor;
+            Trace("before-commit");
             await compositor.RequestCommitAsync();
+            Trace("after-commit");
             NativeMethods.PositionWindowOffScreen(this.GetWindowHandle());
             if (dpiTargetPoint.HasValue)
                 NativeMethods.MoveWindowToMonitorOf(this.GetWindowHandle(), dpiTargetPoint.Value);
@@ -1468,43 +1736,54 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
             _windowHelper.IsAlwaysOnTop = true;
             Trace("before-show");
             if (_parentPopup == null) _isPopupCurrentlyOpen = true;
-            //  Debug.WriteLine($"[Init] pos={(_receivedCursorPos.HasValue ? $"{_receivedCursorPos.Value.X},{_receivedCursorPos.Value.Y}" : "null")} fromTaskbar={IsLaunchedFromTaskbar(_receivedCursorPos)} autoHide={NativeMethods.IsTaskbarAutoHide()}");
-            if (_parentPopup != null) {
-                PositionSubPopupNearParent();
-                MainGrid.UpdateLayout();
-                NativeMethods.ShowWindow(this.GetWindowHandle(), NativeMethods.SW_SHOWNOACTIVATE);
+            // Shown by the caller once the items exist: SetWindowPos from the slide thread waits for the
+            // UI thread, so building the grid during the slide makes it stutter.
+            return () => {
+                _slideTask = Task.CompletedTask;   // paths without a slide don't wait
+                //  Debug.WriteLine($"[Init] pos={(_receivedCursorPos.HasValue ? $"{_receivedCursorPos.Value.X},{_receivedCursorPos.Value.Y}" : "null")} fromTaskbar={IsLaunchedFromTaskbar(_receivedCursorPos)} autoHide={NativeMethods.IsTaskbarAutoHide()}");
+                if (_parentPopup != null) {
+                    PositionSubPopupNearParent();
+                    MainGrid.UpdateLayout();
+                    NativeMethods.ShowWindow(this.GetWindowHandle(), NativeMethods.SW_SHOWNOACTIVATE);
 
-            }
-            else if (IsLaunchedFromTaskbar(_receivedCursorPos)) {
-                _wasLaunchedFromTaskbar = true;
+                }
+                else if (IsLaunchedFromTaskbar(_receivedCursorPos)) {
+                    _wasLaunchedFromTaskbar = true;
 
-                //NativeMethods.PositionWindowOffScreenBelow(this.GetWindowHandle());
-                MainGrid.UpdateLayout();
+                    //NativeMethods.PositionWindowOffScreenBelow(this.GetWindowHandle());
+                    MainGrid.UpdateLayout();
 
-                _windowHelper.SetSize(finalWidth, finalHeight);
-                NativeMethods.PositionWindowAboveTaskbar(this.GetWindowHandle(), show: false, cursorOverride: _receivedCursorPos);
+                    _windowHelper.SetSize(finalWidth, finalHeight);
+                    NativeMethods.PositionWindowAboveTaskbar(this.GetWindowHandle(), show: false, cursorOverride: _receivedCursorPos);
 
-                if (settings.EnableWindowSlideAnimation) {
-                    AnimateWindowSlideUp(this.GetWindowHandle(), isSubPopup: false, onComplete: null, cursorOverride: _receivedCursorPos);
+                    if (settings.EnableWindowSlideAnimation) {
+                        var slid = new TaskCompletionSource();
+                        _slideTask = slid.Task;
+                        AnimateWindowSlideUp(this.GetWindowHandle(), isSubPopup: false,
+                            onComplete: () => slid.TrySetResult(), cursorOverride: _receivedCursorPos);
+                    }
+                    else {
+                        NativeMethods.ShowWindow(this.GetWindowHandle(), NativeMethods.SW_SHOWNOACTIVATE);
+                    }
+                    //_receivedCursorPos = null;
+                    return;
                 }
                 else {
+                    _wasLaunchedFromTaskbar = false;
+                    NativeMethods.PositionWindowAboveTaskbar(this.GetWindowHandle(), show: false, cursorOverride: _receivedCursorPos);
                     NativeMethods.ShowWindow(this.GetWindowHandle(), NativeMethods.SW_SHOWNOACTIVATE);
+                    //_receivedCursorPos = null;
                 }
-                //_receivedCursorPos = null;
-                return;
-            }
-            else {
-                _wasLaunchedFromTaskbar = false;
-                NativeMethods.PositionWindowAboveTaskbar(this.GetWindowHandle(), show: false, cursorOverride: _receivedCursorPos);
-                NativeMethods.ShowWindow(this.GetWindowHandle(), NativeMethods.SW_SHOWNOACTIVATE);
-                //_receivedCursorPos = null;
-            }
-
-
-
-            //DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, TriggerContentAnimation);
-
-
+            };
+        }
+        // A window filled while hidden can show a light strip at the top until it is resized: resize 1px and back.
+        private void RefreshFrame() {
+            var hwnd = this.GetWindowHandle();
+            if (!NativeMethods.GetWindowRect(hwnd, out var r)) return;
+            int width = r.right - r.left, height = r.bottom - r.top;
+            const uint flags = NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE;
+            NativeMethods.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, width, height + 1, flags);
+            NativeMethods.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, width, height, flags);
         }
         private void HideAndResetSize() {
             Trace("hide-reset");
@@ -1758,6 +2037,8 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 ? Windows.UI.Color.FromArgb(25, 0, 0, 0)
                 : Windows.UI.Color.FromArgb(15, 0, 0, 0));
         }
+        private const double EDGE_GAP = 10;
+        private bool _heightCapped;   // the items do not all fit on screen
         private void ApplyGroupLayout(string headerPosition, string layout, bool groupHeader = false) {
             if (!groupHeader) layout = "Default";
 
@@ -1774,28 +2055,51 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
             var headerParent = Header.Parent as FrameworkElement;
             if (headerPosition == "Top") {
-                Grid.SetRow(ScrollView, 1);
-                if (headerParent != null) Grid.SetRow(headerParent, 0);
+                Grid.SetRow(ScrollView, 2);
+                if (headerParent != null) Grid.SetRow(headerParent, 1);
                 //Header.Background = new SolidColorBrush(Microsoft.UI.Colors.Red);
-                MainGrid.RowDefinitions[0].Height = GridLength.Auto;
-                MainGrid.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
+                MainGrid.RowDefinitions[1].Height = GridLength.Auto;
+                MainGrid.RowDefinitions[2].Height = new GridLength(1, GridUnitType.Star);
                 MainGrid.Margin = groupHeader ? new Thickness(0, 0, -1, -5) : new Thickness(0, -10, -1, -10);
                 Header.Margin = layout == "Card" ? new Thickness(15, 5, 5, 5) : new Thickness(10, 5, 5, -5);
-                HeaderEditButton.Padding = layout == "Card" ? new Thickness(10) : new Thickness(7);
+                HeaderSearchButton.Padding = HeaderEditButton.Padding = layout == "Card" ? new Thickness(10) : new Thickness(7);
                 GridPanel.Padding = groupHeader ? new Thickness(0) : new Thickness(0, 10, 0, 15);
                 GridPanel.Margin = layout == "Card" ? new Thickness(0, 0, -5, -15) : new Thickness(0, -5, -5, -25);
             }
             else {
-                Grid.SetRow(ScrollView, 0);
+                Grid.SetRow(ScrollView, 1);
                 //Header.Background = new SolidColorBrush(Microsoft.UI.Colors.Blue);
-                if (headerParent != null) Grid.SetRow(headerParent, 1);
-                MainGrid.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
-                MainGrid.RowDefinitions[1].Height = GridLength.Auto;
+                if (headerParent != null) Grid.SetRow(headerParent, 2);
+                MainGrid.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
+                MainGrid.RowDefinitions[2].Height = GridLength.Auto;
                 MainGrid.Margin = groupHeader ? new Thickness(0, 0, -1, 0) : new Thickness(0, -10, -1, -10);
                 Header.Margin = layout == "Card" ? new Thickness(15, 1, 5, 5) : new Thickness(10, -5, 5, 5);
-                HeaderEditButton.Padding = layout == "Card" ? new Thickness(10) : new Thickness(7);
-                GridPanel.Padding = new Thickness(0);
-                GridPanel.Margin = layout == "Card" ? new Thickness(0, 0, -5, -15) : new Thickness(0, 0, -5, -15);
+                HeaderSearchButton.Padding = HeaderEditButton.Padding = layout == "Card" ? new Thickness(10) : new Thickness(7);
+                // without a header, space the icons the same as with the position set to Top
+                GridPanel.Padding = groupHeader ? new Thickness(0) : new Thickness(0, 10, 0, 15);
+                GridPanel.Margin = groupHeader ? new Thickness(0, 0, -5, -15) : new Thickness(0, -5, -5, -25);
+            }
+
+            // A full-height popup has no spare space around the centered grid, so the negative margins
+            // that trim it would put the items against the edges. The space is added inside the ScrollView:
+            // outside it, it shows as a bar next to the card's background.
+            ScrollView.VerticalScrollBarVisibility = _heightCapped ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            if (_heightCapped) {
+                if (groupHeader && !_cardLayoutActive)
+                    Header.Margin = headerPosition == "Top" ? new Thickness(10, 8, 5, 0) : new Thickness(10, 2, 5, 8);
+                if (!groupHeader) {
+                    MainGrid.Margin = new Thickness(0, 0, -1, 0);
+                    GridPanel.Margin = new Thickness(0, -5, -5, -10);
+                }
+                else if (headerPosition != "Top") {
+                    GridPanel.Margin = new Thickness(0, 0, -5, 0);   // the -15 would clip the bottom gap
+                    GridPanel.Padding = new Thickness(0, EDGE_GAP, 0, 0);
+                }
+                else {
+                    MainGrid.Margin = new Thickness(0, 0, -1, 0);
+                    GridPanel.Margin = new Thickness(0, 0, -5, 0);
+                    GridPanel.Padding = new Thickness(0, 0, 0, EDGE_GAP);
+                }
             }
         }
 
@@ -1825,7 +2129,8 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
        filteredGroup.Value.SortMode ?? "Manual",
        reorderedPaths,
      iconSize: filteredGroup.Value.IconSize, openDirectly: filteredGroup.Value.OpenDirectly,
-     showTooltips: filteredGroup.Value.ShowTooltips, showEditButton: filteredGroup.Value.ShowEditButton);
+     showTooltips: filteredGroup.Value.ShowTooltips, showEditButton: filteredGroup.Value.ShowEditButton,
+     searchPosition: filteredGroup.Value.SearchPosition ?? "Header", showSearchButton: filteredGroup.Value.ShowSearchButton);
 
                 string configPath = JsonConfigHelper.GetDefaultConfigPath();
                 _json = JsonConfigHelper.ReadJsonFromFile(configPath);
@@ -1868,7 +2173,8 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
       filteredGroup.Value.SortMode ?? "Manual",
       newPathOrder,
      iconSize: filteredGroup.Value.IconSize, openDirectly: filteredGroup.Value.OpenDirectly,
-     showTooltips: filteredGroup.Value.ShowTooltips, showEditButton: filteredGroup.Value.ShowEditButton);
+     showTooltips: filteredGroup.Value.ShowTooltips, showEditButton: filteredGroup.Value.ShowEditButton,
+     searchPosition: filteredGroup.Value.SearchPosition ?? "Header", showSearchButton: filteredGroup.Value.ShowSearchButton);
                 }
 
                 _json = File.ReadAllText(JsonConfigHelper.GetDefaultConfigPath());
@@ -1888,9 +2194,15 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 }
                 catch { }
             }
-            return Path.GetFileNameWithoutExtension(filePath);
+            return JsonConfigHelper.GetItemName(filePath);
         }
 
+        // UI thread only, so no lock
+        private static readonly Dictionary<string, (DateTime Stamp, string Comment)> _commentCache =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        private TaskCompletionSource _windowShown = new();
+        private Task _slideTask = Task.CompletedTask;   // done when the window slide is nearly finished
         private async Task LoadGridItems(Dictionary<string, PathData> pathsWithProperties) {
             // Fix: WshShell/IWshShortcut is a COM automation object. Reading it from a
             // Task.Run thread-pool thread (MTA, uninitialized apartment) intermittently
@@ -1905,20 +2217,28 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 if (folderSupport && (Directory.Exists(path) || ShellPlaces.IsPlace(path))) { folderInfo[path] = path; continue; }
                 if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) continue;
                 try {
-                    IWshShell shell = new WshShell();
-                    IWshShortcut shortcut = (IWshShortcut)shell.CreateShortcut(path);
+                    // read again only when the .lnk file changes
+                    var stamp = File.GetLastWriteTimeUtc(path);
+                    if (!_commentCache.TryGetValue(path, out var cached) || cached.Stamp != stamp) {
+                        IWshShell shell = new WshShell();
+                        IWshShortcut shortcut = (IWshShortcut)shell.CreateShortcut(path);
+                        cached = (stamp, shortcut.Description);
+                        _commentCache[path] = cached;
+                    }
                     // A shortcut to a folder is just a shortcut: it launches, it does not open the folder popup.
-                    string comment = shortcut.Description;
+                    string comment = cached.Comment;
                     if (!string.IsNullOrEmpty(comment) &&
                         comment.EndsWith("- AppGroup Shortcut", StringComparison.OrdinalIgnoreCase)) {
                         subgroupInfo[path] = (true, comment.Replace("- AppGroup Shortcut", "").Trim());
                     }
                 }
                 catch (Exception ex) {
-                    Debug.WriteLine($"Failed to read shortcut comment: {ex.Message}");
+                    Debug.WriteLine($"Failed to read shortcut comment of {path}: {ex.Message}");
+                    _commentCache[path] = (File.GetLastWriteTimeUtc(path), null);   // don't retry until the file changes
                 }
             }
 
+            Trace("comments-done");   // new
             var items = await Task.Run(() => {
                 var result = new List<PopupItem>();
                 foreach (var pathEntry in pathsWithProperties) {
@@ -1930,7 +2250,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
 
                     var popupItem = new PopupItem {
                         Path = path,
-                        Name = Path.GetFileNameWithoutExtension(path),
+                        Name = JsonConfigHelper.GetItemName(path),
                         ToolTip = tooltip,
                         TipText = _showTooltips ? tooltip : null,
                         Icon = null,
@@ -1952,109 +2272,177 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 return result;
             });
 
-            //private async Task LoadGridItems(Dictionary<string, PathData> pathsWithProperties) {
-            //    var items = await Task.Run(() => {
-            //        var result = new List<PopupItem>();
-            //        foreach (var pathEntry in pathsWithProperties) {
-            //            string path = pathEntry.Key;
-            //            PathData properties = pathEntry.Value;
-            //            string tooltip = !string.IsNullOrEmpty(properties.Tooltip)
-            //                ? properties.Tooltip : GetDisplayNameBackground(path);
-            //            string customIconPath = !string.IsNullOrEmpty(properties.Icon) ? properties.Icon : null;
-
-            //            var popupItem = new PopupItem {
-            //                Path = path,
-            //                Name = Path.GetFileNameWithoutExtension(path),
-            //                ToolTip = tooltip,
-            //                Icon = null,
-            //                Args = properties.Args ?? "",
-            //                IconPath = customIconPath,
-            //                CustomIconPath = customIconPath
-            //            };
-
-            //            if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) {
-            //                try {
-            //                    IWshShell shell = new WshShell();
-            //                    IWshShortcut shortcut = (IWshShortcut)shell.CreateShortcut(path);
-            //                    string comment = shortcut.Description;
-            //                    if (!string.IsNullOrEmpty(comment) &&
-            //                        comment.EndsWith("- AppGroup Shortcut", StringComparison.OrdinalIgnoreCase)) {
-            //                        popupItem.IsSubgroup = true;
-            //                        popupItem.SubgroupName = comment.Replace("- AppGroup Shortcut", "").Trim();
-            //                    }
-            //                }
-            //                catch (Exception ex) {
-            //                    Debug.WriteLine($"Failed to read shortcut comment: {ex.Message}");
-            //                }
-            //            }
-
-
-
-            //            result.Add(popupItem);
-            //        }
-            //        if (_sortMode == "Alphabetical")
-            //            result = result.OrderBy(i => i.ToolTip, StringComparer.OrdinalIgnoreCase).ToList();
-
-            //        return result;
-            //    });
-
+            Trace("items-built");   // new
+            _windowShown = new TaskCompletionSource();
+            var shown = _windowShown.Task;
             var loadToken = _iconLoadCts.Token;
             var placeholder = GetOrCreatePlaceholder();
 
             foreach (var item in items) {
                 if (loadToken.IsCancellationRequested) break;
-                item.Icon = placeholder;
+                item.Icon = _bitmapCache.TryGetValue(IconKey(item), out var c) ? c.Bmp : placeholder;
                 PopupItems.Add(item);
             }
 
+            Trace("items-added");   // new
             int total = items.Count;
             if (total == 0) {
                 GridPanel.Opacity = 1;
                 return;
             }
 
-
-            int revealThreshold = Math.Max(1, Math.Min(total, (int)Math.Ceiling(total * 2.6)));
-
-
-
-
-            int loadedCount = 0;
-            bool revealed = false;
-            var revealLock = new object();
-
-            void OnIconLoaded() {
-
-                int count = Interlocked.Increment(ref loadedCount);
-                if (!revealed && count >= revealThreshold) {
-                    bool shouldReveal = false;
-                    lock (revealLock) {
-                        if (!revealed) { revealed = true; shouldReveal = true; }
-                    }
-                    if (shouldReveal) {
-                        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, async () => {
-                            if (loadToken.IsCancellationRequested) return;
-                            var settings = await SettingsHelper.LoadSettingsAsync();
-                            if (settings.EnableContentSlideAnimation)
-                                TriggerContentAnimation();
-                            else
-                                GridPanel.Opacity = 1;
-
-                        });
-                    }
-                }
-            }
-
-            var iconTasks = items
-                .Where(_ => !loadToken.IsCancellationRequested)
-                .Select(async item => {
-                    await LoadIconAsync(item, item.Path, loadToken);
-                    OnIconLoaded();
-                })
-                .ToList();
-
-            _ = Task.WhenAll(iconTasks);
+            _ = RevealGridAsync(shown, loadToken);
+            foreach (var item in items)
+                _ = Task.Run(() => LoadIconAsync(item, item.Path, loadToken));
         }
+        //private async Task LoadGridItems(Dictionary<string, PathData> pathsWithProperties) {
+        //    // Fix: WshShell/IWshShortcut is a COM automation object. Reading it from a
+        //    // Task.Run thread-pool thread (MTA, uninitialized apartment) intermittently
+        //    // fails, which silently left IsSubgroup=false and made nested-group icons
+        //    // launch as a regular app instead of opening the sub-popup. Read shortcut
+        //    // comments here on the calling (UI) thread instead, before handing off to
+        //    // Task.Run for the rest of the item-building work.
+        //    bool folderSupport = ExtensionManager.CanHandle("folder");
+        //    var subgroupInfo = new Dictionary<string, (bool isSubgroup, string subgroupName)>();
+        //    var folderInfo = new Dictionary<string, string>();
+        //    foreach (var path in pathsWithProperties.Keys) {
+        //        if (folderSupport && (Directory.Exists(path) || ShellPlaces.IsPlace(path))) { folderInfo[path] = path; continue; }
+        //        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) continue;
+        //        try {
+        //            // read again only when the .lnk file changes
+        //            var stamp = File.GetLastWriteTimeUtc(path);
+        //            if (!_commentCache.TryGetValue(path, out var cached) || cached.Stamp != stamp) {
+        //                IWshShell shell = new WshShell();
+        //                IWshShortcut shortcut = (IWshShortcut)shell.CreateShortcut(path);
+        //                cached = (stamp, shortcut.Description);
+        //                _commentCache[path] = cached;
+        //            }
+        //            // A shortcut to a folder is just a shortcut: it launches, it does not open the folder popup.
+        //            string comment = cached.Comment;
+        //            if (!string.IsNullOrEmpty(comment) &&
+        //                comment.EndsWith("- AppGroup Shortcut", StringComparison.OrdinalIgnoreCase)) {
+        //                subgroupInfo[path] = (true, comment.Replace("- AppGroup Shortcut", "").Trim());
+        //            }
+        //        }
+        //        catch (Exception ex) {
+        //            Debug.WriteLine($"Failed to read shortcut comment of {path}: {ex.Message}");
+        //            _commentCache[path] = (File.GetLastWriteTimeUtc(path), null);   // don't retry until the file changes
+        //        }
+        //    }
+
+        //    var items = await Task.Run(() => {
+        //        var result = new List<PopupItem>();
+        //        foreach (var pathEntry in pathsWithProperties) {
+        //            string path = pathEntry.Key;
+        //            PathData properties = pathEntry.Value;
+        //            string tooltip = !string.IsNullOrEmpty(properties.Tooltip)
+        //                ? properties.Tooltip : GetDisplayNameBackground(path);
+        //            string customIconPath = !string.IsNullOrEmpty(properties.Icon) ? properties.Icon : null;
+
+        //            var popupItem = new PopupItem {
+        //                Path = path,
+        //                Name = JsonConfigHelper.GetItemName(path),
+        //                ToolTip = tooltip,
+        //                TipText = _showTooltips ? tooltip : null,
+        //                Icon = null,
+        //                Args = properties.Args ?? "",
+        //                IconPath = customIconPath,
+        //                CustomIconPath = customIconPath
+        //            };
+
+        //            if (subgroupInfo.TryGetValue(path, out var info)) {
+        //                popupItem.IsSubgroup = info.isSubgroup;
+        //                popupItem.SubgroupName = info.subgroupName;
+        //            }
+        //            if (folderInfo.TryGetValue(path, out var fp)) { popupItem.IsFolder = true; popupItem.FolderPath = fp; }
+        //            result.Add(popupItem);
+        //        }
+        //        if (_sortMode == "Alphabetical")
+        //            result = result.OrderBy(i => i.ToolTip, StringComparer.OrdinalIgnoreCase).ToList();
+
+        //        return result;
+        //    });
+
+        //    //private async Task LoadGridItems(Dictionary<string, PathData> pathsWithProperties) {
+        //    //    var items = await Task.Run(() => {
+        //    //        var result = new List<PopupItem>();
+        //    //        foreach (var pathEntry in pathsWithProperties) {
+        //    //            string path = pathEntry.Key;
+        //    //            PathData properties = pathEntry.Value;
+        //    //            string tooltip = !string.IsNullOrEmpty(properties.Tooltip)
+        //    //                ? properties.Tooltip : GetDisplayNameBackground(path);
+        //    //            string customIconPath = !string.IsNullOrEmpty(properties.Icon) ? properties.Icon : null;
+
+        //    //            var popupItem = new PopupItem {
+        //    //                Path = path,
+        //    //                Name = Path.GetFileNameWithoutExtension(path),
+        //    //                ToolTip = tooltip,
+        //    //                Icon = null,
+        //    //                Args = properties.Args ?? "",
+        //    //                IconPath = customIconPath,
+        //    //                CustomIconPath = customIconPath
+        //    //            };
+
+        //    //            if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) {
+        //    //                try {
+        //    //                    IWshShell shell = new WshShell();
+        //    //                    IWshShortcut shortcut = (IWshShortcut)shell.CreateShortcut(path);
+        //    //                    string comment = shortcut.Description;
+        //    //                    if (!string.IsNullOrEmpty(comment) &&
+        //    //                        comment.EndsWith("- AppGroup Shortcut", StringComparison.OrdinalIgnoreCase)) {
+        //    //                        popupItem.IsSubgroup = true;
+        //    //                        popupItem.SubgroupName = comment.Replace("- AppGroup Shortcut", "").Trim();
+        //    //                    }
+        //    //                }
+        //    //                catch (Exception ex) {
+        //    //                    Debug.WriteLine($"Failed to read shortcut comment: {ex.Message}");
+        //    //                }
+        //    //            }
+
+
+
+        //    //            result.Add(popupItem);
+        //    //        }
+        //    //        if (_sortMode == "Alphabetical")
+        //    //            result = result.OrderBy(i => i.ToolTip, StringComparer.OrdinalIgnoreCase).ToList();
+
+        //    //        return result;
+        //    //    });
+
+        //    _windowShown = new TaskCompletionSource();
+        //    var shown = _windowShown.Task;
+        //    var loadToken = _iconLoadCts.Token;
+        //    var placeholder = GetOrCreatePlaceholder();
+
+        //    foreach (var item in items) {
+        //        if (loadToken.IsCancellationRequested) break;
+        //        item.Icon = _bitmapCache.TryGetValue(IconKey(item), out var c) ? c.Bmp : placeholder;
+        //        PopupItems.Add(item);
+        //    }
+
+        //    int total = items.Count;
+        //    if (total == 0) {
+        //        GridPanel.Opacity = 1;
+        //        return;
+        //    }
+
+
+        //    _ = RevealGridAsync(shown, loadToken);
+        //    foreach (var item in items)
+        //        _ = LoadIconAsync(item, item.Path, loadToken);
+        //}
+
+        private async Task RevealGridAsync(Task shown, CancellationToken token) {
+            await shown;
+            var settings = await SettingsHelper.LoadSettingsAsync();
+            if (settings.EnableContentSlideAnimation) await _slideTask;
+            if (token.IsCancellationRequested) return;
+            if (settings.EnableContentSlideAnimation) TriggerContentAnimation();
+            else GridPanel.Opacity = 1;
+        }
+
+        private static readonly ConcurrentDictionary<(string, string, int), (string IconPath, DateTime Stamp, BitmapImage Bmp)> _bitmapCache = new();
+        private (string, string, int) IconKey(PopupItem item) => (item.Path, item.CustomIconPath ?? "", ICON_SIZE);
 
         private async Task LoadIconAsync(PopupItem item, string path, CancellationToken token) {
             await _iconLoadSemaphore.WaitAsync(token).ConfigureAwait(false);
@@ -2079,6 +2467,13 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 if (token.IsCancellationRequested) return;
                 if (string.IsNullOrEmpty(iconPath) || !File.Exists(iconPath)) return;
 
+                var key = IconKey(item);
+                var stamp = File.GetLastWriteTimeUtc(iconPath);
+                if (_bitmapCache.TryGetValue(key, out var cached) && cached.IconPath == iconPath && cached.Stamp == stamp) {
+                    DispatcherQueue.TryEnqueue(() => { if (!token.IsCancellationRequested) item.Icon = cached.Bmp; });
+                    return;
+                }
+
                 // Decode image bytes on background thread
                 byte[] imageBytes = await Task.Run(() => File.ReadAllBytes(iconPath), token).ConfigureAwait(false);
                 if (token.IsCancellationRequested) return;
@@ -2099,8 +2494,10 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                         bmp.DecodePixelHeight = ICON_SIZE * 2;
                         await bmp.SetSourceAsync(stream);
 
-                        if (!token.IsCancellationRequested)
+                        if (!token.IsCancellationRequested) {
                             item.Icon = bmp;
+                            _bitmapCache[key] = (iconPath, stamp, bmp);
+                        }
                     }
                     catch (Exception ex) {
                         Debug.WriteLine($"BitmapImage decode error for {path}: {ex.Message}");
@@ -2501,7 +2898,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 built[group.GroupName] = new {
                     name = group.GroupName,
                     showHeader = group.GroupHeader,
-                    columns = group.GroupCol,
+                    columns = JsonConfigHelper.ResolveColumns(group.GroupCol, group.Path.Count),
                     showLabels = group.ShowLabels,
                     labelSize = group.LabelSize > 0 ? group.LabelSize : DEFAULT_LABEL_SIZE,
                     labelPosition = group.LabelPosition ?? DEFAULT_LABEL_POSITION,
@@ -2509,9 +2906,15 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     layout = group.Layout ?? "Default",
                     iconSize = group.IconSize ?? "Normal",
                     canReorder = group.SortMode != "Alphabetical",
+                    showTooltips = group.ShowTooltips,
+                    showEditButton = group.ShowEditButton,
+                    showSearchButton = group.ShowSearchButton,
+                    searchPosition = group.SearchPosition,
                     items
                 };
             }
+
+            var root = _groups?.Values.FirstOrDefault(g => g.GroupName.Equals(_groupFilter, StringComparison.OrdinalIgnoreCase));
 
             return JsonSerializer.Serialize(new {
                 groups = built,
@@ -2519,7 +2922,17 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 contentSlide = settings.EnableContentSlideAnimation,
                 launchAll = settings.EnableLaunchAll,
                 accent = GetNestedAccent(),
-                main = new { iconSize = _iconSizeName, showLabels = _showLabels, labelSize = _labelSize, labelPosition = _labelPosition }
+                main = new {
+                    iconSize = _iconSizeName,
+                    showLabels = _showLabels,
+                    labelSize = _labelSize,
+                    labelPosition = _labelPosition,
+                    columns = root == null ? 0 : JsonConfigHelper.ResolveColumns(root.GroupCol, root.Path?.Count ?? 0),   // 0 = unknown
+                    showHeader = root?.GroupHeader ?? false,
+                    headerPosition = root?.HeaderPosition,
+                    layout = root?.Layout,
+                    sortMode = root?.SortMode
+                }
             });
         }
         private static Style _gridItemStyle;
@@ -2543,7 +2956,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     var d = g.Path[p];
                     return new PopupItem {
                         Path = p,
-                        Name = Path.GetFileNameWithoutExtension(p),
+                        Name = JsonConfigHelper.GetItemName(p),
                         ToolTip = !string.IsNullOrEmpty(d.Tooltip) ? d.Tooltip : GetDisplayNameBackground(p),
                         Args = d.Args ?? "",
                         CustomIconPath = string.IsNullOrEmpty(d.Icon) ? null : d.Icon
@@ -2560,7 +2973,8 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
       g.ShowLabels, g.LabelSize > 0 ? g.LabelSize : DEFAULT_LABEL_SIZE,
       g.LabelPosition ?? DEFAULT_LABEL_POSITION, g.HeaderPosition ?? "Top", g.Layout ?? "Default",
     g.ShowOnTray, g.SortMode ?? "Manual", order, iconSize: g.IconSize, openDirectly: g.OpenDirectly,
-    showTooltips: g.ShowTooltips, showEditButton: g.ShowEditButton);
+    showTooltips: g.ShowTooltips, showEditButton: g.ShowEditButton,
+    searchPosition: g.SearchPosition ?? "Header", showSearchButton: g.ShowSearchButton);
                 }
             }
             catch (Exception ex) {
@@ -2568,34 +2982,414 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 ShowErrorDialog(Loc.T("PopupSaveOrderFailed", ex.Message));
             }
         }
-        private void GridView_ItemClick(object sender, ItemClickEventArgs e) {
-            if (e.ClickedItem is PopupItem popupItem) {
-                if ((popupItem.IsSubgroup || popupItem.IsFolder) && ClosedByThisClick(popupItem)) return;
-                if (popupItem.IsSubgroup && ExtensionManager.CanHandle("group")) {
-                    OpenNestedGroup(popupItem);
-                }
-                else if (popupItem.IsFolder) {
-                    OpenFolderPopup(popupItem.FolderPath, from: popupItem);
+        // ── search ──
+        private void Search_Click(object sender, RoutedEventArgs e) => ShowSearch();
+
+        // Set while the search is open or closing: what the popup is resized from and to
+        private (RectInt32 Window, RectInt32 Expanded, Thickness Margin, Thickness RowMargin,
+            bool AddedRow, bool HeaderOff, bool AnchorBottom, int Columns, double RowHeight, double Overflow)? _beforeSearch;
+
+        private const double SEARCH_ANIM_MS = 200;
+        private const double SEARCH_SLIDE_PX = 16;
+        private const double SEARCH_SIDE_GAP = 5;   // space left and right of the open search box
+        private Thickness _headerMargin;            // header margin before the search opened
+        private readonly TranslateTransform _searchSlide = new();
+        private readonly Stopwatch _searchClock = new();
+        private bool _searchOpen;            // where the search is heading
+        private bool _searchAnimating;
+        private double _searchProgress;      // 0 = closed, 1 = open
+        private double _searchFrom;
+        private double _fit;                 // physical pixels removed because fewer items match
+        private double _fitFrom;
+        private double _fitTarget;
+        private bool _editButtonShown;       // the group's setting for the header edit button
+        private string _searchSide = "Top";      // where the box opens: "Top" or "Bottom"
+        private bool _searchInHeader;
+        private Thickness _scrollMargin;         // item area margin before the search opened
+        private const double SEARCH_BOX_HEIGHT = 28;
+        private bool SearchInHeader => _searchInHeader;
+
+        private void PrepareSearchResize() {
+            if (_beforeSearch != null) return;   // reopened while closing
+            _headerMargin = Header.Margin;
+            var window = this.AppWindow;
+            var old = new RectInt32(window.Position.X, window.Position.Y, window.Size.Width, window.Size.Height);
+            double scale = MainGrid.XamlRoot.RasterizationScale;
+            var area = DisplayArea.GetFromWindowId(window.Id, DisplayAreaFallback.Nearest).WorkArea;
+            // keep the edge nearest the screen edge fixed, so a popup above the taskbar stays on it
+            bool anchorBottom = old.Y + old.Height / 2 > area.Y + area.Height / 2;
+
+            var panel = _gridView?.ItemsPanelRoot as ItemsWrapGrid;
+            // count what fits on screen: a headered one-column popup is wide enough for two
+            int columns = panel == null ? 1 : Math.Max(1, (int)(old.Width / scale / panel.ItemWidth));
+            double rowHeight = panel == null ? 0 : panel.ItemHeight * scale;
+            double overflow = (ScrollView.ScrollableHeight + (InnerScrollViewer(_gridView)?.ScrollableHeight ?? 0)) * scale;   // capped at screen height
+
+            var expanded = old;
+            bool addRow = !SearchInHeader;   // inside the header, the box simply takes the title's place
+            bool headerOff = Header.Visibility != Visibility.Visible;
+            var rowMargin = new Thickness();
+            if (addRow) {
+                double extra;
+                if (headerOff) {
+                    rowMargin = new Thickness(0, 5, 0, 5);
+                    // the header-off margins also collapse while the box opens
+                    extra = 45;
                 }
                 else {
-                    var root = this;
-                    while (root._parentPopup != null) root = root._parentPopup;
-
-                    string capturedPath = popupItem.Path;
-                    string capturedArgs = popupItem.Args;
-                    var info = new ItemInfo(popupItem.Path, popupItem.Args, popupItem.Name, popupItem.IsFolder,
-                        popupItem.IsSubgroup, popupItem.SubgroupName, _groupFilter);
-
-                    root.DispatcherQueue.TryEnqueue(() => {
-                        root.CloseAllPopups();
-                        bool handled = ExtensionManager.TryHandleItemClick(ClickTarget, info);
-                        Debug.WriteLine($"ItemClick '{info.Path}' handled={handled}");
-                        if (!handled)
-                            TryLaunchApp(capturedPath, capturedArgs);
-                    });
-
-                    if (_parentPopup != null) this.Hide();
+                    // One height for both sides, the one a bottom header has: a top Card header has 4 more
+                    // margin, which made a bottom search row look heavier than a top one.
+                    double headerTotal = Header.ActualHeight + _headerMargin.Top + _headerMargin.Bottom;
+                    double rowTotal = Math.Max(SEARCH_BOX_HEIGHT + 10, Header.ActualHeight + (_cardLayoutActive ? 6 : 0));
+                    double half = (rowTotal - SEARCH_BOX_HEIGHT) / 2;
+                    rowMargin = new Thickness(0, half, 0, half);
+                    // MainGrid's negative bottom margin would cut off the space under a bottom box
+                    double cut = _searchSide == "Bottom" ? Math.Max(0, -MainGrid.Margin.Bottom) : 0;
+                    extra = rowTotal - headerTotal + cut;
+                    _headerHeight = Header.ActualHeight;
+                    _scrollMargin = ScrollView.Margin;
                 }
+                // a one-column popup is too narrow to type in
+                int width = headerOff ? Math.Max(old.Width, (int)(160 * scale)) : old.Width;
+                int height = old.Height + (int)(extra * scale);
+                // a wider window wraps the items into fewer rows, so fit the height to those rows
+                if (panel != null && width > old.Width) {
+                    int wider = Math.Max(columns, (int)(width / scale / panel.ItemWidth));
+                    double saved = (Rows(PopupItems.Count, columns) - Rows(PopupItems.Count, wider)) * rowHeight;
+                    height -= (int)Math.Max(0, saved - overflow);
+                    overflow = Math.Max(0, overflow - saved);
+                    columns = wider;
+                }
+                // same limit as InitializeWindow: a full popup does not grow, the items make room and scroll
+                int maxHeight = Math.Max(old.Height, area.Height - 30);
+                if (height > maxHeight) {
+                    overflow += height - maxHeight;
+                    height = maxHeight;
+                }
+                int y = anchorBottom ? old.Y + old.Height - height : old.Y;
+                int x = Math.Max(area.X, Math.Min(old.X - (width - old.Width) / 2, area.X + area.Width - width));
+                expanded = new RectInt32(x, y, width, height);
+
+                Grid.SetRow(SearchHost, _searchSide == "Top" ? 0 : 3);
+                SearchHost.Height = 0;
+                SearchHost.Visibility = Visibility.Visible;
+            }
+
+            _beforeSearch = (old, expanded, MainGrid.Margin, rowMargin, addRow, headerOff, anchorBottom, columns, rowHeight, overflow);
+        }
+
+        private double _headerHeight;
+
+        // One box, moved between the header and its own row
+        private void PlaceSearchBox() {
+            Panel target = SearchInHeader ? Header : SearchHost;
+            if (SearchBox.Parent == target) return;
+            (SearchBox.Parent as Panel)?.Children.Remove(SearchBox);
+            if (SearchInHeader) Header.Children.Insert(1, SearchBox);   // under the buttons
+            else SearchHost.Children.Add(SearchBox);
+        }
+
+        private static int Rows(int items, int columns) => (items + columns - 1) / columns;
+
+        // Height to remove so the popup fits the current matches (one row stays when nothing matches)
+        private double SearchFit() {
+            if (!_searchOpen || _beforeSearch is not { } b || SearchBox.Text.Trim().Length == 0) return 0;
+            int matches = Math.Max(1, SearchMatches().Count);
+            double saved = (Rows(PopupItems.Count, b.Columns) - Rows(matches, b.Columns)) * b.RowHeight;
+            return Math.Max(0, saved - b.Overflow);
+        }
+
+        private void RemoveSearchFocus() {
+            if (SearchBox.FocusState == FocusState.Unfocused)
+                return;
+
+            MainGrid.IsTabStop = true;
+            MainGrid.Focus(FocusState.Programmatic);
+        }
+
+        // The box, title, header and window size all follow p.
+        private void ApplySearchProgress(double p) {
+            _searchProgress = p;
+            SearchBox.Opacity = p;
+            _searchSlide.X = (1 - p) * SEARCH_SLIDE_PX;
+            if (SearchInHeader) {
+                HeaderText.Opacity = 1 - p;
+                HeaderEditButton.Opacity = _editButtonShown ? 1 - p : 0;   // keeps its space, so the header height holds
+            }
+
+            if (_beforeSearch is not { } b) return;
+            // +1: MainGrid's right margin puts its edge 1px outside the window
+            if (SearchInHeader) {
+                var m = _headerMargin;
+                Header.Margin = new Thickness(m.Left + (SEARCH_SIDE_GAP - m.Left) * p, m.Top,
+                    m.Right + (SEARCH_SIDE_GAP + 1 - m.Right) * p, m.Bottom);
+            }
+
+            if (b.AddedRow) {
+                SearchHost.Height = SEARCH_BOX_HEIGHT * p;
+                SearchHost.Margin = new Thickness(SEARCH_SIDE_GAP, b.RowMargin.Top * p,
+                    SEARCH_SIDE_GAP + 1, b.RowMargin.Bottom * p);
+                if (!b.HeaderOff) {   // the header makes way for the search box
+                    var m = _headerMargin;
+                    Header.Height = _headerHeight * (1 - p);
+                    Header.Opacity = 1 - p;
+                    Header.IsHitTestVisible = false;
+                    Header.Margin = new Thickness(m.Left, m.Top * (1 - p), m.Right, m.Bottom * (1 - p));
+                    var s = _scrollMargin;
+                    // no extra margin on either side: one would add to the space around the search row
+                    ScrollView.Margin = new Thickness(s.Left, s.Top * (1 - p), s.Right, s.Bottom * (1 - p));
+                    if (_searchSide == "Bottom")
+                        MainGrid.Margin = new Thickness(b.Margin.Left, b.Margin.Top, b.Margin.Right,
+                            b.Margin.Bottom * (1 - p));
+                }
+                if (b.HeaderOff)   // towards (0,0,-1,0): the header-off margins would clip the row
+                    MainGrid.Margin = new Thickness(b.Margin.Left, b.Margin.Top * (1 - p),
+                        b.Margin.Right + (-1 - b.Margin.Right) * p, b.Margin.Bottom * (1 - p));
+            }
+
+            int Lerp(int from, int to) => (int)Math.Round(from + (to - from) * p);
+            var rect = new RectInt32(Lerp(b.Window.X, b.Expanded.X), Lerp(b.Window.Y, b.Expanded.Y),
+                Lerp(b.Window.Width, b.Expanded.Width), Lerp(b.Window.Height, b.Expanded.Height));
+            if (b.AnchorBottom)   // derive Y from the bottom edge, so rounding cannot make it jitter
+                rect.Y = Lerp(b.Window.Y + b.Window.Height, b.Expanded.Y + b.Expanded.Height) - rect.Height;
+            int fit = (int)Math.Round(_fit);
+            rect.Height -= fit;
+            if (b.AnchorBottom) rect.Y += fit;
+            var window = this.AppWindow;
+            bool changed = window.Position.X != rect.X || window.Position.Y != rect.Y
+                || window.Size.Width != rect.Width || window.Size.Height != rect.Height;
+            if (changed && window.IsVisible && !_isClosing &&
+     (_parentPopup != null || _isPopupCurrentlyOpen)) {
+                if (!_searchOpen)
+                    RemoveSearchFocus();
+
+                window.MoveAndResize(rect);
+                MainGrid.UpdateLayout();
+            }
+        }
+
+        private void AnimateSearch(bool open) {
+            _searchOpen = open;
+            SearchBox.IsReadOnly = !open;
+            StartSearchAnimation();
+        }
+
+        // Moves from wherever things are now to the latest targets
+        private void StartSearchAnimation() {
+            _searchFrom = _searchProgress;
+            _fitFrom = _fit;
+            _fitTarget = SearchFit();
+            if (!new UISettings().AnimationsEnabled) {   // Windows "Animation effects" is off
+                StopSearchAnimation();
+                _fit = _fitTarget;
+                ApplySearchProgress(_searchOpen ? 1 : 0);
+                if (!_searchOpen) FinishCloseSearch();
+                return;
+            }
+            _searchClock.Restart();
+            if (_searchAnimating) return;
+            _searchAnimating = true;
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += SearchFrame;
+        }
+
+        private void SearchFrame(object sender, object e) {
+            double t = Math.Min(1, _searchClock.Elapsed.TotalMilliseconds / SEARCH_ANIM_MS);
+            double eased = 1 - Math.Pow(1 - t, 3);
+            double target = _searchOpen ? 1 : 0;
+            _fit = _fitFrom + (_fitTarget - _fitFrom) * eased;
+            ApplySearchProgress(_searchFrom + (target - _searchFrom) * eased);
+            if (t < 1) return;
+            StopSearchAnimation();
+            if (!_searchOpen) FinishCloseSearch();
+        }
+
+        [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hWnd, out NativeMethods.RECT rect);
+        [DllImport("user32.dll")] private static extern int FillRect(IntPtr hdc, ref NativeMethods.RECT rect, IntPtr brush);
+        [DllImport("gdi32.dll")] private static extern IntPtr GetStockObject(int index);
+        [DllImport("user32.dll")] private static extern int SetWindowCompositionAttribute(IntPtr hWnd, ref CompositionAttributeData data);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct AccentPolicy { public int State; public int Flags; public uint GradientColor; public int AnimationId; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CompositionAttributeData { public int Attribute; public IntPtr Data; public int Size; }
+
+        // Drawn by Windows, so it covers the whole window also mid-resize.
+        private void ApplyDwmAcrylic() {
+            bool dark = MainGrid.ActualTheme != ElementTheme.Light;
+            var accent = new AccentPolicy {
+                State = 4,   // ACCENT_ENABLE_ACRYLICBLURBEHIND
+                Flags = 2,
+                GradientColor = dark ? 0xE6202020u : 0xE6F3F3F3u   // AABBGGRR
+            };
+            var data = new CompositionAttributeData { Attribute = 19 /* WCA_ACCENT_POLICY */, Size = Marshal.SizeOf<AccentPolicy>() };
+            data.Data = Marshal.AllocHGlobal(data.Size);
+            Marshal.StructureToPtr(accent, data.Data, false);
+            SetWindowCompositionAttribute(this.GetWindowHandle(), ref data);
+            Marshal.FreeHGlobal(data.Data);
+        }
+
+        // GDI black has zero alpha, so the acrylic shows through it
+        private void EraseToAcrylic(IntPtr hWnd, IntPtr hdc) {
+            if (GetClientRect(hWnd, out var rect))
+                FillRect(hdc, ref rect, GetStockObject(4 /* BLACK_BRUSH */));
+        }
+
+        private void StopSearchAnimation() {
+            if (!_searchAnimating) return;
+            _searchAnimating = false;
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= SearchFrame;
+        }
+
+        private void ShowSearch() {
+            if (_searchOpen) {   // hotkey pressed again
+                SearchBox.Focus(FocusState.Programmatic);
+                SearchBox.SelectAll();
+                return;
+            }
+            PlaceSearchBox();
+            PrepareSearchResize();
+            Grid.SetColumnSpan(SearchBox, 3);   // in the header: also covers the buttons' spots
+            if (SearchInHeader) HeaderEditButton.IsHitTestVisible = HeaderEditButton.IsTabStop = false;
+            SearchBox.RenderTransform = _searchSlide;
+            SearchBox.Opacity = _searchProgress;
+            SearchBox.Visibility = Visibility.Visible;
+            SearchBox.PlaceholderText = Loc.T("EditDlgSearch");
+            if (SearchInHeader) HeaderSearchButton.Visibility = Visibility.Collapsed;
+            AnimateSearch(open: true);
+            NativeMethods.SetForegroundWindow(this.GetWindowHandle());   // the popup is shown without focus
+            SearchBox.Focus(FocusState.Programmatic);
+        }
+
+        private void CloseSearch() {
+            if (!_searchOpen) return;
+
+            _searchOpen = false;
+
+            RemoveSearchFocus();
+
+            SearchBox.Text = "";
+            ApplySearch();
+
+            AnimateSearch(open: false);
+        }
+
+        private void FinishCloseSearch() {
+            SearchBox.Visibility = Visibility.Collapsed;
+            HeaderSearchButton.Visibility = Visibility.Visible;
+            HeaderEditButton.IsHitTestVisible = HeaderEditButton.IsTabStop = _editButtonShown;
+            if (_beforeSearch is not { } before) return;
+            _beforeSearch = null;
+            if (!before.AddedRow) return;
+            SearchHost.Visibility = Visibility.Collapsed;
+            if (before.HeaderOff) MainGrid.Margin = before.Margin;
+            else {
+                Header.Height = double.NaN;
+                Header.Opacity = 1;
+                Header.IsHitTestVisible = true;
+                Header.Margin = _headerMargin;
+                ScrollView.Margin = _scrollMargin;
+                MainGrid.Margin = before.Margin;
+            }
+        }
+
+        // Instant, and leaves the window alone: used when the popup is rebuilt for a new open
+        private void ResetSearch() {
+            StopSearchAnimation();
+            _searchOpen = false;
+            _searchProgress = 0;
+            _fit = _fitTarget = 0;
+            _beforeSearch = null;
+            SearchBox.Text = "";
+            SearchBox.Visibility = Visibility.Collapsed;
+            HeaderText.Opacity = 1;
+            HeaderEditButton.Opacity = _editButtonShown ? 1 : 0;
+            HeaderEditButton.IsHitTestVisible = HeaderEditButton.IsTabStop = _editButtonShown;
+            HeaderSearchButton.Visibility = Visibility.Visible;
+            SearchHost.Visibility = Visibility.Collapsed;
+            SearchEmptyView.Visibility = Visibility.Collapsed;
+            Header.Height = double.NaN;
+            Header.Opacity = 1;
+            Header.IsHitTestVisible = true;
+        }
+
+        // An unused search bar turns back into the icon
+        private void CloseSearchIfEmpty() {
+            if (_searchOpen && SearchBox.Text.Trim().Length == 0) CloseSearch();
+        }
+
+        private void SearchBox_LostFocus(object sender, RoutedEventArgs e) => CloseSearchIfEmpty();
+
+
+        // Clicking blank space doesn't move focus, so it is handled here (the search box keeps its own clicks)
+        private void MainGrid_PointerPressed(object sender, PointerRoutedEventArgs e) => CloseSearchIfEmpty();
+
+        private List<PopupItem> SearchMatches() {
+            string q = SearchBox.Text.Trim();
+            return PopupItems.Where(i => q.Length == 0
+                || (i.Name?.Contains(q, StringComparison.CurrentCultureIgnoreCase) ?? false)
+                || (i.ToolTip?.Contains(q, StringComparison.CurrentCultureIgnoreCase) ?? false)).ToList();
+        }
+
+        private void ApplySearch() {
+            if (_gridView?.ItemsSource == null) return;
+            bool searching = SearchBox.Text.Trim().Length > 0;
+            var matches = searching ? SearchMatches() : null;
+            _gridView.ItemsSource = searching ? matches : PopupItems;
+            Grid.SetRow(SearchEmptyView, Grid.GetRow(ScrollView));
+            SearchEmptyView.Visibility = matches?.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            // reordering saves the whole list, so it is off while only part of it is shown
+            _gridView.CanReorderItems = _gridView.CanDragItems && !searching && _sortMode != "Alphabetical";
+        }
+
+        private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) {
+            if (!_searchOpen) return;   // closing clears the text too, and is already handled
+            ApplySearch();
+            if (Math.Abs(SearchFit() - _fitTarget) > 0.5) StartSearchAnimation();
+        }
+
+        private void SearchBox_KeyDown(object sender, KeyRoutedEventArgs e) {
+            if (e.Key == Windows.System.VirtualKey.Escape) {
+                e.Handled = true;
+                CloseSearch();
+            }
+            else if (e.Key == Windows.System.VirtualKey.Enter && SearchBox.Text.Trim().Length > 0) {
+                e.Handled = true;
+                var first = SearchMatches().FirstOrDefault();
+                if (first != null) OpenItem(first);
+            }
+        }
+
+        private void GridView_ItemClick(object sender, ItemClickEventArgs e) {
+            if (e.ClickedItem is PopupItem popupItem) OpenItem(popupItem);
+        }
+
+        private void OpenItem(PopupItem popupItem) {
+            if ((popupItem.IsSubgroup || popupItem.IsFolder) && ClosedByThisClick(popupItem)) return;
+            if (popupItem.IsSubgroup && ExtensionManager.CanHandle("group")) {
+                OpenNestedGroup(popupItem);
+            }
+            else if (popupItem.IsFolder) {
+                OpenFolderPopup(popupItem.FolderPath, from: popupItem);
+            }
+            else {
+                var root = this;
+                while (root._parentPopup != null) root = root._parentPopup;
+
+                string capturedPath = popupItem.Path;
+                string capturedArgs = popupItem.Args;
+                var info = new ItemInfo(popupItem.Path, popupItem.Args, popupItem.Name, popupItem.IsFolder,
+                    popupItem.IsSubgroup, popupItem.SubgroupName, _groupFilter);
+
+                root.DispatcherQueue.TryEnqueue(() => {
+                    root.CloseAllPopups();
+                    bool handled = ExtensionManager.TryHandleItemClick(ClickTarget, info);
+                    Debug.WriteLine($"ItemClick '{info.Path}' handled={handled}");
+                    if (!handled)
+                        TryLaunchApp(capturedPath, capturedArgs);
+                });
+
+                if (_parentPopup != null) this.Hide();
             }
         }
 
@@ -2613,10 +3407,14 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     showLabels = group.ShowLabels,
                     labelSize = group.LabelSize > 0 ? group.LabelSize : DEFAULT_LABEL_SIZE,
                     labelPosition = group.LabelPosition ?? DEFAULT_LABEL_POSITION,
-                    columns = group.GroupCol,
+                    columns = JsonConfigHelper.ResolveColumns(group.GroupCol, group.Path.Count),
                     showHeader = group.GroupHeader,
                     headerPosition = group.HeaderPosition ?? "Top",
-                    layout = group.Layout ?? "Default"
+                    layout = group.Layout ?? "Default",
+                    showTooltips = group.ShowTooltips,
+                    showEditButton = group.ShowEditButton,
+                    showSearchButton = group.ShowSearchButton,
+                    searchPosition = group.SearchPosition
                 }
                 : new {
                     iconSize = root._iconSizeName,
@@ -2626,7 +3424,11 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                     columns = root._currentColumns,
                     showHeader = false,
                     headerPosition = "Top",
-                    layout = "Default"
+                    layout = "Default",
+                    showTooltips = true,
+                    showEditButton = true,
+                    showSearchButton = true,
+                    searchPosition = "Header"
                 };
             return JsonSerializer.Serialize(new { main, root = group?.GroupName });   // root: the main group this chain was opened from (null on Home)
         }
@@ -2819,12 +3621,6 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                             UnsubscribeGridViewHandlers();
                             _iconLoadCts.Cancel();
 
-                            foreach (var item in PopupItems) {
-                                if (item.Icon != null) {
-                                    item.Icon.UriSource = null;
-                                    item.Icon = null;
-                                }
-                            }
                             PopupItems.Clear();
                             GridPanel.Children.Clear();
                             Header.Visibility = Visibility.Collapsed;
@@ -3117,7 +3913,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
         private string GetDisplayName(string filePath) {
             if (string.IsNullOrEmpty(filePath)) return "Unknown";
             string extension = Path.GetExtension(filePath).ToLower();
-            if (string.IsNullOrEmpty(extension)) return Path.GetFileName(filePath);
+            if (string.IsNullOrEmpty(extension)) return JsonConfigHelper.GetItemName(filePath);
             if (extension == ".exe") {
                 try {
                     var versionInfo = System.Diagnostics.FileVersionInfo.GetVersionInfo(filePath);
@@ -3125,7 +3921,7 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 }
                 catch { }
             }
-            return Path.GetFileNameWithoutExtension(filePath);
+            return JsonConfigHelper.GetItemName(filePath);
         }
 
 

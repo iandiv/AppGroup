@@ -21,6 +21,10 @@ public sealed class GroupHotkeysExtension : IAppGroupExtension, IGroupAware, IEl
 {
     private const string Field = "hotkey";
 
+    // Ctrl+F is the popup's search shortcut; a global hotkey would take it first.
+    private static readonly HotkeySpec SearchHotkey = new(HotkeySpec.Ctrl, (uint)VirtualKey.F);
+    private const string ReservedNote = "Ctrl+F is reserved for search in the popup.";
+
     private readonly object _lock = new();
     private HotkeyWindow? _win;
     private List<GroupInfo> _groups = new();
@@ -64,7 +68,9 @@ public sealed class GroupHotkeysExtension : IAppGroupExtension, IGroupAware, IEl
                 var taken = new Dictionary<HotkeySpec, string>();
                 foreach (var (g, spec) in wanted)
                 {
-                    if (taken.TryGetValue(spec, out var owner))
+                    if (spec == SearchHotkey)
+                        _failed[g.Id] = (spec.ToString(), ReservedNote);
+                    else if (taken.TryGetValue(spec, out var owner))
                         _failed[g.Id] = (spec.ToString(), $"Already used by \"{owner}\".");
                     else if (!_win.Register(g.Name, spec))
                         _failed[g.Id] = (spec.ToString(), "Another app is already using this shortcut.");
@@ -191,6 +197,7 @@ public sealed class GroupHotkeysExtension : IAppGroupExtension, IGroupAware, IEl
                 }
 
                 var spec = new HotkeySpec(mods, (uint)e.Key);
+                if (spec == SearchHotkey) { note = ReservedNote; Refresh(); return; }
                 string? owner = FindOwner(ctx.GroupId, spec);
                 if (owner != null) { note = $"Already used by \"{owner}\"."; Refresh(); return; }
                 Set(spec.ToString());

@@ -38,9 +38,7 @@ namespace AppGroup {
         public string IconPath { get; set; }
 
         public string DisplayName =>
-            !string.IsNullOrWhiteSpace(Tooltip) ? Tooltip
-            : Directory.Exists(FilePath) ? FileName          // folders: "my.folder" has no extension to strip
-            : Path.GetFileNameWithoutExtension(FileName);
+            !string.IsNullOrWhiteSpace(Tooltip) ? Tooltip : JsonConfigHelper.GetItemName(FilePath);
 
         public Visibility ArgsVisibility =>
             string.IsNullOrWhiteSpace(Args) ? Visibility.Collapsed : Visibility.Visible;
@@ -80,6 +78,18 @@ namespace AppGroup {
         };
         public string SearchText { get; init; }
         public bool IconStarted { get; set; }
+
+        // "×2": how many entries in this group are this app, whatever their custom arguments
+        private string _badge = "";
+        public string Badge {
+            get => _badge;
+            set {
+                _badge = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Badge)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BadgeVisibility)));
+            }
+        }
+        public Visibility BadgeVisibility => _badge.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         private ImageSource? _icon;
         public ImageSource? Icon {
@@ -245,6 +255,7 @@ namespace AppGroup {
         public record EditGroupNavArgs(MainWindow Owner, int GroupId, bool FromHome = false);
         public EditGroupPage() {
             this.InitializeComponent();
+            RenameInfoBar.Message = Loc.T("EditDlgRenameNote");
             _ = GetStoreAppsCachedAsync();
             _ = GetLocalAppsCachedAsync();
             _ = GetAumidMapAsync();
@@ -728,6 +739,7 @@ namespace AppGroup {
             GroupHeader.IsEnabled = !lockHeader;
             HeaderPanel.Opacity = lockHeader ? 0.5 : 1.0;
             EnforceLayoutConstraints();
+            UpdateSearchOptions();
             UpdateCustomizePreview();
         }
         private sealed record AppEntry(string Name, string? Path, string? Aumid, string Source);
@@ -742,6 +754,7 @@ namespace AppGroup {
             <Setter Property='BorderBrush' Value='{ThemeResource CardStrokeColorDefaultBrush}'/>
             <Setter Property='CornerRadius' Value='4'/>
             <Setter Property='Margin' Value='0'/>
+            <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
         </Style>
     </Grid.Resources>
     <Grid.RowDefinitions>
@@ -798,13 +811,24 @@ namespace AppGroup {
                   ItemContainerStyle='{StaticResource CardRow}'>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <StackPanel Orientation='Horizontal' Padding='0,12,0,12'>
-                        <Image Source='{Binding Icon}' Width='25' Height='25' Margin='0,0,12,0' VerticalAlignment='Center'/>
-                        <StackPanel VerticalAlignment='Center'>
+                    <Grid Padding='0,12,0,12' ColumnSpacing='12'>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width='Auto'/>
+                            <ColumnDefinition Width='*'/>
+                            <ColumnDefinition Width='Auto'/>
+                        </Grid.ColumnDefinitions>
+                        <Image Source='{Binding Icon}' Width='25' Height='25' VerticalAlignment='Center'/>
+                        <StackPanel Grid.Column='1' VerticalAlignment='Center'>
                             <TextBlock Text='{Binding Name}' TextTrimming='CharacterEllipsis'/>
                             <TextBlock Text='{Binding Path=SourceText}' FontSize='10' Opacity='0.7'/>
                         </StackPanel>
-                    </StackPanel>
+                        <Border Grid.Column='2' VerticalAlignment='Center' Padding='6,2' CornerRadius='3' BorderThickness='1'
+                                Visibility='{Binding BadgeVisibility}'
+                                Background='{ThemeResource CardBackgroundFillColorSecondaryBrush}'
+                                BorderBrush='{ThemeResource CardStrokeColorDefaultBrush}'>
+                            <TextBlock Text='{Binding Badge}' FontSize='10' Opacity='0.7'/>
+                        </Border>
+                    </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
@@ -1005,6 +1029,7 @@ namespace AppGroup {
                             category.Items.Add(new ComboBoxItem { Content = Loc.T("EditDlgCatStoreApps"), Tag = "Store app" });
                         loading = false;
                         Filter();
+                        _ = ShowInGroupCountsAsync(allApps.ToList(), ExeFiles.Select(f => f.FilePath).ToList());
 
                         // 3) Places
                         var places = await Task.Run(ShellPlaces.Load);
@@ -1135,6 +1160,47 @@ namespace AppGroup {
             catch (Exception ex) {
                 await ShowDialog(Loc.T("DialogError"), Loc.T("BackupErrorOccurred", ex.Message));
             }
+        }
+
+        // Entries are matched by what they open (target + the shortcut's own arguments), so copies such as
+        // "Chrome (2).lnk", a plain chrome.exe and browser web apps are each counted correctly.
+        private static async Task ShowInGroupCountsAsync(List<AppRow> rows, List<string> inGroup) {
+            if (inGroup.Count == 0) return;
+            try {
+                var map = await GetAumidMapAsync();
+                var counts = await Task.Run(() => {
+                    var shell = new WshShell();
+                    string Key(string path) {
+                        if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && File.Exists(path)) {
+                            try {
+                                var link = (IWshShortcut)shell.CreateShortcut(path);
+                                if (!string.IsNullOrEmpty(link.TargetPath)) return link.TargetPath + "|" + link.Arguments;
+                            }
+                            catch (Exception ex) { Debug.WriteLine($"AddItems count '{path}': {ex.Message}"); }
+                            // no readable target: fall back to the name, without the " (2)" of a copy
+                            return Regex.Replace(Path.GetFileName(path), @" \(\d+\)(?=\.lnk$)", "");
+                        }
+                        return path + "|";
+                    }
+
+                    var have = inGroup.GroupBy(Key, StringComparer.OrdinalIgnoreCase)
+                                      .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+                    string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+
+                    return rows.Select(r => {
+                        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        if (r.Path != null) keys.Add(Key(r.Path));
+                        if (r.Aumid != null) {
+                            keys.Add(explorer + "|shell:AppsFolder\\" + r.Aumid);
+                            if (map.TryGetValue(r.Aumid, out var lnk)) keys.Add(Key(lnk));
+                        }
+                        return keys.Sum(k => have.TryGetValue(k, out int n) ? n : 0);
+                    }).ToList();
+                });
+                for (int i = 0; i < rows.Count; i++)
+                    if (counts[i] > 0) rows[i].Badge = "×" + counts[i];
+            }
+            catch (Exception ex) { Debug.WriteLine($"AddItems counts: {ex.Message}"); }
         }
 
         // One row: icon, name, small source label
@@ -1367,7 +1433,17 @@ namespace AppGroup {
             ShowEditButtonSwitch.IsEnabled = GroupHeader.IsOn;
             ShowEditButtonPanel.Opacity = GroupHeader.IsOn ? 1.0 : 0.5;
             EnforceLayoutConstraints();
+            UpdateSearchOptions();
             UpdateCustomizePreview();
+        }
+
+        private void SearchOption_Toggled(object sender, RoutedEventArgs e) => UpdateCustomizePreview();
+
+        // The search button lives in the header
+        private void UpdateSearchOptions() {
+            bool header = GroupHeader.IsEnabled && GroupHeader.IsOn;
+            ShowSearchButtonSwitch.IsEnabled = header;
+            ShowSearchButtonPanel.Opacity = header ? 1.0 : 0.5;
         }
 
         private void ShowEditButtonSwitch_Toggled(object sender, RoutedEventArgs e) => UpdateCustomizePreview();
@@ -1429,6 +1505,8 @@ namespace AppGroup {
                         bool openDirectly = groupNode["openDirectly"]?.GetValue<bool>() ?? true;
                         bool showTooltips = groupNode["showTooltips"]?.GetValue<bool>() ?? true;
                         bool showEditButton = groupNode["showEditButton"]?.GetValue<bool>() ?? true;
+                        string searchPosition = groupNode["searchPosition"]?.GetValue<string>();
+                        bool showSearchButton = groupNode["showSearchButton"]?.GetValue<bool>() ?? true;
                         // guard File.Copy — only copy if the icon file actually exists
                         string resolvedTempIcon = null;
                         if (!string.IsNullOrEmpty(groupIcon) && File.Exists(groupIcon)) {
@@ -1478,11 +1556,16 @@ namespace AppGroup {
                             OpenDirectlySwitch.IsOn = openDirectly;
                             ShowTooltipsSwitch.IsOn = showTooltips;
                             ShowEditButtonSwitch.IsOn = showEditButton;
+                            // unset (or the old "Header" value): same side as the header
+                            SelectByTag(SearchPositionComboBox, searchPosition is "Top" or "Bottom" ? searchPosition : headerPosition);
+                            ShowSearchButtonSwitch.IsOn = showSearchButton;
+                            UpdateSearchOptions();
                             // clear ExeFiles before adding on reload to avoid accumulation
                             ExeFiles.Clear();
                         });
 
-                        if (groupCol > 0 && paths != null) {
+                        if (paths != null) {
+                            groupCol = JsonConfigHelper.ResolveColumns(groupCol, paths.Count);
                             DispatcherQueue.TryEnqueue(() => {
                                 _pendingColumns = groupCol.ToString();   // applied by UpdateSingleFolderInfo once the items are in
                                 GroupColComboBox.Items.Clear();
@@ -1588,6 +1671,10 @@ namespace AppGroup {
                 OpenDirectlySwitch.IsOn = true;
                 ShowTooltipsSwitch.IsOn = true;
                 ShowEditButtonSwitch.IsOn = true;
+                ShowSearchButtonSwitch.IsOn = true;
+                PreviewSearchSwitch.IsOn = false;
+                SelectByTag(SearchPositionComboBox, "Bottom");
+                UpdateSearchOptions();
                 IconPreviewImage.Source = new BitmapImage(new Uri("ms-appx:///default_preview.png"));
                 ApplicationCount.Text = string.Empty;
                 ExeFiles.Clear();
@@ -2151,6 +2238,7 @@ namespace AppGroup {
                 RenameInfoBar.IsOpen = !string.IsNullOrEmpty(GroupNameTextBox.Text)
                     && !string.IsNullOrEmpty(oldGroupName)
                     && oldGroupName != newGroupName;
+                UpdateNamePen();   // keep the pen next to the name, also when it is set from code
             }
         }
 
@@ -2185,8 +2273,12 @@ namespace AppGroup {
                 string oldGroupName = GetOldGroupName();
                 string oldGroupFolder = Path.Combine(groupsFolder, oldGroupName);
 
-                if (!string.IsNullOrEmpty(oldGroupName) && Directory.Exists(oldGroupFolder) && oldGroupName != newGroupName) {
-                    Directory.Delete(oldGroupFolder, true);
+                bool renamed = !string.IsNullOrEmpty(oldGroupName) && oldGroupName != newGroupName;
+                if (renamed && Directory.Exists(oldGroupFolder)) {
+                    // A pinned icon still points into this folder, so it is deleted only after the pin is updated.
+                    // A change of letter case is the same folder on disk: clear it now, as before.
+                    if (oldGroupName.Equals(newGroupName, StringComparison.OrdinalIgnoreCase))
+                        Directory.Delete(oldGroupFolder, true);
                     await ShowDialog(Loc.T("EditDlgImportant"), Loc.T("EditDlgRenameNote"));
                 }
 
@@ -2246,6 +2338,18 @@ namespace AppGroup {
                 if (isPinned) {
                     await TaskbarManager.UpdateTaskbarShortcutIcon(oldGroupName ?? newGroupName, newGroupName, icoFilePath);
                     TaskbarManager.TryRefreshTaskbarWithoutRestartAsync();
+                    if (renamed) {
+                        // The first pass also renames the pinned .lnk and the taskbar shows a blank icon.
+                        // Once that has settled, a second update restores it (what saving again did).
+                        await Task.Delay(800);
+                        await TaskbarManager.UpdateTaskbarShortcutIcon(newGroupName, icoFilePath);
+                        TaskbarManager.TryRefreshTaskbarWithoutRestartAsync();
+                    }
+                }
+                if (renamed && Directory.Exists(oldGroupFolder)
+                    && !oldGroupName.Equals(newGroupName, StringComparison.OrdinalIgnoreCase)) {
+                    try { Directory.Delete(oldGroupFolder, true); }
+                    catch (Exception ex) { Debug.WriteLine($"Old group folder not removed: {ex.Message}"); }
                 }
 
                 bool groupHeader = GroupHeader.IsEnabled ? GroupHeader.IsOn : false;
@@ -2265,10 +2369,19 @@ namespace AppGroup {
        JsonConfigHelper.GetDefaultConfigPath(),
        GroupId, newGroupName, groupHeader, icoFilePath, groupCol,
        showLabels, labelSize, labelPosition, headerPosition, layout, _legacyShowOnTray, sortMode, paths, openDirectly: OpenDirectlySwitch.IsOn,
-       iconSize: iconSize, showTooltips: ShowTooltipsSwitch.IsOn, showEditButton: ShowEditButtonSwitch.IsOn);
+       iconSize: iconSize, showTooltips: ShowTooltipsSwitch.IsOn, showEditButton: ShowEditButtonSwitch.IsOn,
+       searchPosition: TagOf(SearchPositionComboBox, "Bottom"), showSearchButton: ShowSearchButtonSwitch.IsOn);
                     SaveExtensionValues();   // stores the extension fields, then tells the extensions
                     CleanupUnusedCopies();
-                    Program.SyncGroupJumpLists();   // so a newly pinned icon already has its jump list
+                    // so a newly pinned icon already has its jump list; off the UI thread so going Home doesn't stall
+                    var jumpLists = new Thread(() => {
+                        var sw = Stopwatch.StartNew();
+                        try { Program.SyncGroupJumpLists(); }
+                        catch (Exception ex) { Debug.WriteLine($"Jump list sync: {ex.Message}"); }
+                        Debug.WriteLine($"Jump list sync took {sw.ElapsedMilliseconds} ms");
+                    });
+                    jumpLists.SetApartmentState(ApartmentState.STA);   // shell COM wants STA
+                    jumpLists.Start();
                     // clean up the field-level tempIcon
                     if (!string.IsNullOrEmpty(tempIcon) && File.Exists(tempIcon)) {
                         try { File.Delete(tempIcon); }

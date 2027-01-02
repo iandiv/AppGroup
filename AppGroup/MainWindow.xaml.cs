@@ -77,6 +77,7 @@ namespace AppGroup {
         public MainWindow() {
             InitializeComponent();
             if (Content is FrameworkElement rootElement) Loc.FollowDirection(rootElement);   // right-to-left languages mirror the window
+            if (Content is FrameworkElement micaRoot) NativeMica.Apply(this, micaRoot);
             // In right-to-left the sidebar moves to the right edge, under the caption buttons. Start the navigation view below the title bar there.
             Action fitCaptionButtons = () => DispatcherQueue.TryEnqueue(() => {
                 bool rtl = Loc.Direction == FlowDirection.RightToLeft;

@@ -2,9 +2,18 @@
   "id": "FolderPopup",
   "name": "Folder Popup",
   "description": "Open folders as a popup",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "IanDiv",
   "changelog": [
+    {
+      "version": "1.1.0",
+      "date": "2027-01-01",
+      "changes": [
+        "Search: header button, Ctrl+F or right-click menu; the popup resizes to fit results and Enter opens the first match",
+        "New customization options: search position, show search button, edit button and tooltips",
+        "Updated acrylic background to match the main popup"
+      ]
+    },
     {
       "version": "1.0.0",
       "date": "2026-11-26",

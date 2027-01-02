@@ -249,7 +249,7 @@
   "EditDlgNeedIcon": "Please select an icon.",
   "EditDlgNameExists": "A group with this name already exists.",
   "EditDlgImportant": "Important",
-  "EditDlgRenameNote": "Renaming a group requires \"Force Taskbar Update\" or re-pinning to the taskbar.",
+  "EditDlgRenameNote": "Pinned taskbar icons update automatically after renaming. If the change doesn't show, restart the taskbar or re-pin the group.",
   "EditDlgExtractFailed": "Failed to extract icon from EXE file.",
   "EditDlgConvertPngFailed": "Failed to convert extracted PNG to ICO format.",
   "EditDlgConvertImgFailed": "Failed to convert image to ICO format.",

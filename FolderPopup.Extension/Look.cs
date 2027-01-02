@@ -24,6 +24,11 @@ namespace FolderPopup
     {
         public const int MaxColumns = 2;   // folder popups: 2 columns at most
 
+        public bool ShowTooltips { get; init; } = true;
+        public bool ShowEditButton { get; init; } = true;
+        public bool ShowSearchButton { get; init; } = true;
+        public string SearchPosition { get; init; }   // Top | Bottom, else the header's side
+
         // Same look as before the grid rewrite (the icon is 24 where it was 22).
         public static readonly Look Default =
             new(24, true, 12, LabelPos.Right, 1, false, HeaderPos.Top, ItemLayout.Default);
@@ -59,7 +64,11 @@ namespace FolderPopup
             m.Columns is int c && c > 0 ? Math.Clamp(c, 1, MaxColumns) : own.Columns,
             m.ShowHeader ?? own.ShowHeader,
             m.HeaderPosition != null ? ParseHeaderPos(m.HeaderPosition) : own.HeaderPosition,
-            m.Layout != null ? ParseLayout(m.Layout) : own.Layout);
+            m.Layout != null ? ParseLayout(m.Layout) : own.Layout)
+        {
+            ShowTooltips = m.ShowTooltips ?? true, ShowEditButton = m.ShowEditButton ?? true,
+            ShowSearchButton = m.ShowSearchButton ?? true, SearchPosition = m.SearchPosition
+        };
 
         // ── sizing (DIPs) ────────────────────────────────────────────────────
 

@@ -249,7 +249,7 @@
   "EditDlgNeedIcon": "Selecciona un icono.",
   "EditDlgNameExists": "Ya existe un grupo con este nombre.",
   "EditDlgImportant": "Importante",
-  "EditDlgRenameNote": "Para cambiar el nombre de un grupo hay que usar \"Forzar actualización de la barra de tareas\" o volver a anclarlo a la barra de tareas.",
+  "EditDlgRenameNote": "Los iconos anclados a la barra de tareas se actualizan automáticamente al cambiar el nombre. Si no se ve el cambio, reinicia la barra de tareas o vuelve a anclar el grupo.",
   "EditDlgExtractFailed": "No se pudo extraer el icono del archivo EXE.",
   "EditDlgConvertPngFailed": "No se pudo convertir el PNG extraído al formato ICO.",
   "EditDlgConvertImgFailed": "No se pudo convertir la imagen al formato ICO.",

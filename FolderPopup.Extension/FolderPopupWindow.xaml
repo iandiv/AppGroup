@@ -16,15 +16,21 @@ Title="FolderPopup"
     <Grid x:Name="MainGrid" Padding="6,6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <!-- search, top -->
+            <RowDefinition Height="Auto"/>
             <!-- header, top -->
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <!-- header, bottom -->
+            <RowDefinition Height="Auto"/>
+            <!-- search, bottom -->
         </Grid.RowDefinitions>
+        <Grid x:Name="SearchTop" Grid.Row="0" Visibility="Collapsed"/>
+        <Grid x:Name="SearchBottom" Grid.Row="4" Visibility="Collapsed"/>
 
         <!-- Folder name. Shown, sized and moved to row 0 or 2 by ApplyHeader() -->
-        <Border x:Name="HeaderHost" Grid.Row="0" Visibility="Collapsed" Padding="10,0,5,0">
-            <Grid>
+        <Border x:Name="HeaderHost" Grid.Row="1" Visibility="Collapsed" Padding="10,0,5,0">
+            <Grid x:Name="HeaderGrid">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
@@ -38,7 +44,7 @@ Title="FolderPopup"
         </Border>
 
         <!-- Card layout: the card is the background of the whole item area (like the main popup). Shown by ApplyMetrics() -->
-        <Grid x:Name="CardHost" Grid.Row="1">
+        <Grid x:Name="CardHost" Grid.Row="2">
             <Border x:Name="CardBack" Visibility="Collapsed" BorderThickness="1"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"/>

@@ -249,7 +249,7 @@
   "EditDlgNeedIcon": "Selecione um ícone.",
   "EditDlgNameExists": "Já existe um grupo com este nome.",
   "EditDlgImportant": "Importante",
-  "EditDlgRenameNote": "Renomear um grupo exige \"Forçar atualização da barra de tarefas\" ou fixá-lo novamente na barra de tarefas.",
+  "EditDlgRenameNote": "Os ícones fixados na barra de tarefas são atualizados automaticamente após renomear. Se a alteração não aparecer, reinicie a barra de tarefas ou fixe o grupo novamente.",
   "EditDlgExtractFailed": "Falha ao extrair o ícone do arquivo EXE.",
   "EditDlgConvertPngFailed": "Falha ao converter o PNG extraído para o formato ICO.",
   "EditDlgConvertImgFailed": "Falha ao converter a imagem para o formato ICO.",

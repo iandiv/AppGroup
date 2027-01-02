@@ -81,6 +81,8 @@ namespace AppGroup {
             _ = LoadGroupsAsync();
             SetupFileWatcher();
         }
+        private void WrapPanel_Loaded(object sender, RoutedEventArgs e) => GroupListView.InvalidateMeasure();
+
         protected override void OnNavigatedFrom(NavigationEventArgs e) {
             base.OnNavigatedFrom(e);
             ExtensionManager.Faulted -= OnExtFaulted;
@@ -132,7 +134,7 @@ namespace AppGroup {
                                 pathEntries = pathEntries
                                     .OrderBy(p => {
                                         string tooltip = p.Value["tooltip"]?.GetValue<string>();
-                                        return !string.IsNullOrEmpty(tooltip) ? tooltip : Path.GetFileNameWithoutExtension(p.Key);
+                                        return !string.IsNullOrEmpty(tooltip) ? tooltip : JsonConfigHelper.GetItemName(p.Key);
                                     }, StringComparer.OrdinalIgnoreCase)
                                     .ToList();
                             }
@@ -479,7 +481,7 @@ namespace AppGroup {
                     pathEntries = pathEntries
                         .OrderBy(p => {
                             string tooltip = p.Value["tooltip"]?.GetValue<string>();
-                            return !string.IsNullOrEmpty(tooltip) ? tooltip : Path.GetFileNameWithoutExtension(p.Key);
+                            return !string.IsNullOrEmpty(tooltip) ? tooltip : JsonConfigHelper.GetItemName(p.Key);
                         }, StringComparer.OrdinalIgnoreCase)
                         .ToList();
                 }

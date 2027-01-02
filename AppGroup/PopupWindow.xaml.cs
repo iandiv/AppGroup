@@ -80,6 +80,7 @@ namespace AppGroup {
         }
         public event PropertyChangedEventHandler PropertyChanged;
         public bool IsSubgroup { get; set; }
+        public Visibility SubgroupVisibility => IsSubgroup ? Visibility.Visible : Visibility.Collapsed;
         public string SubgroupName { get; set; }
 
         public bool IsFolder { get; set; }
@@ -188,6 +189,11 @@ namespace AppGroup {
             $@"<Ellipse Width=""9"" Height=""9"" Fill=""{{Binding DotBrush}}"" Stroke=""#B0000000"" StrokeThickness=""1""
                      HorizontalAlignment=""Right"" VerticalAlignment=""Top"" Margin=""{margin}""
                      IsHitTestVisible=""False"" Visibility=""{{Binding DotVisibility}}"" />";
+        // Arrow chip on the icon's bottom-right corner: marks an item that opens a subgroup.
+        private const string SubgroupChip = @"<Border Width=""13"" Height=""13"" CornerRadius=""4"" HorizontalAlignment=""Right"" VerticalAlignment=""Bottom""
+    Margin=""0,0,-4,-3"" IsHitTestVisible=""False"" Visibility=""{Binding SubgroupVisibility}"" Background=""{ThemeResource AccentFillColorDefaultBrush}"">
+    <FontIcon Glyph=""&#xE76C;"" FontSize=""8"" Foreground=""{ThemeResource TextOnAccentFillColorPrimaryBrush}""/>
+</Border>";
         private const string HotBg = @"<Border Visibility=""{Binding HotVisibility}"" CornerRadius=""5"" Margin=""-4"" Background=""{ThemeResource SubtleFillColorSecondaryBrush}"" IsHitTestVisible=""False""/>";
         private ItemsPanelTemplate _panelTemplate;
         private ItemsPanelTemplate _panelTemplateWithLabel;
@@ -1026,8 +1032,10 @@ namespace AppGroup {
  Background=""Transparent""
           ToolTipService.ToolTip=""{{Binding TipText}}"">
 {HotBg}
-        <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
-             Stretch=""Uniform"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Margin=""{iconPad}"" />
+        <Grid Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}"" VerticalAlignment=""Center"" HorizontalAlignment=""Center"" Margin=""{iconPad}"">
+            <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+            {SubgroupChip}
+        </Grid>
   {BadgeDot}
     {NotifDotXaml("0,5,5,0")} 
 </Grid>
@@ -1078,8 +1086,10 @@ namespace AppGroup {
     {HotBg}
     <StackPanel VerticalAlignment=""Center"" HorizontalAlignment=""Center""
                 Width=""{BUTTON_SIZE_WITH_LABEL}"" Height=""{BUTTON_SIZE_WITH_LABEL}"">
-        <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
-               Stretch=""Uniform"" HorizontalAlignment=""Center"" Margin=""4,6,4,2"" />
+        <Grid Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}"" HorizontalAlignment=""Center"" Margin=""4,6,4,2"">
+            <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+            {SubgroupChip}
+        </Grid>
         <TextBlock Text=""{{Binding ToolTip}}"" FontSize=""{fontSize}""
                    TextTrimming=""CharacterEllipsis"" TextAlignment=""Center""
                    HorizontalAlignment=""Center"" MaxWidth=""{BUTTON_SIZE_WITH_LABEL - 4}"" Opacity=""0.9"" />
@@ -1106,8 +1116,10 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
     {HotBg}
     <StackPanel Orientation=""Horizontal"" VerticalAlignment=""Center"" HorizontalAlignment=""Left"">
         <Grid Height=""{BUTTON_HEIGHT_HORIZONTAL_LABEL}"">
-            <Image Source=""{{Binding Icon}}"" Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}""
-                   Stretch=""Uniform"" VerticalAlignment=""Center"" Margin=""8,0,8,0"" />
+            <Grid Width=""{ICON_SIZE}"" Height=""{ICON_SIZE}"" VerticalAlignment=""Center"" Margin=""8,0,8,0"">
+            <Image Source=""{{Binding Icon}}"" Stretch=""Uniform"" />
+            {SubgroupChip}
+        </Grid>
             {BadgeDot}
     {NotifDotXaml("0,5,5,0")}
         </Grid>
@@ -1326,6 +1338,10 @@ xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
                 _gridView.RightTapped += GridView_RightTapped;
                 _gridView.DragItemsCompleted += GridView_DragItemsCompleted;
                 _gridView.ItemClick += GridView_ItemClick;
+                HookPressAnimation(_gridView);
+                // tag subgroup items so the Hover Open extension can find them; set on every reuse of a container
+                _gridView.ContainerContentChanging += (_, e) => Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(
+                    e.ItemContainer, e.Item is PopupItem { IsSubgroup: true } ? "AppGroupSubgroup" : "");
 
                 var currentGridView = _gridView;
                 await LoadGridItems(group.Value.Path);
